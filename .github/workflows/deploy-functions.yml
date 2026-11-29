@@ -38,6 +38,8 @@ jobs:
         run: |
           test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Secret SUPABASE_ACCESS_TOKEN is missing"; exit 1; }
           test -n "$SUPABASE_PROJECT_REF" || { echo "::error::Secret SUPABASE_PROJECT_REF is missing"; exit 1; }
+          # Guard against deploying to the wrong project if the secret is changed by mistake.
+          test "$SUPABASE_PROJECT_REF" = "ksxjmzesbwaijiocwbwx" || { echo "::error::SUPABASE_PROJECT_REF is not the gym-buddy-ai project"; exit 1; }
 
       - name: Install dependencies
         run: npm ci

@@ -3,7 +3,7 @@
 // changes made while offline ("dirty" flag).
 
 import type { LoggedExercise, UserProfile, WaterData, WorkoutSession } from '../types';
-import { mergeSessions, normalizeSessions } from '../lib/sessions';
+import { mergeSessions, missingSessions, normalizeSessions } from '../lib/sessions';
 
 export interface UserData {
     profile: UserProfile;
@@ -82,6 +82,12 @@ export interface LoadDecision {
     source: LoadSource;
     /** Data that must be written to the cloud row (first login / migration / unsynced edits). */
     writeToCloud: UserData | null;
+    /**
+     * Finished workouts that were in this device's copy but missing from the
+     * cloud row (e.g. an older app version rewrote the row without logs.v2)
+     * and were restored from the device. Shown to the user; never silent.
+     */
+    restoredSessions: number;
 }
 
 /**
@@ -100,20 +106,26 @@ export function decideInitialData(
 ): LoadDecision {
     const local = localBackup === null || localBackup === undefined ? null : normalizeUserData(localBackup);
     if (!cloud.reachable) {
-        return local ? { data: local, source: 'offline-local', writeToCloud: null } : { data: emptyUserData(), source: 'offline-empty', writeToCloud: null };
+        return local
+            ? { data: local, source: 'offline-local', writeToCloud: null, restoredSessions: 0 }
+            : { data: emptyUserData(), source: 'offline-empty', writeToCloud: null, restoredSessions: 0 };
     }
-    if (local && localDirty) return { data: local, source: 'local-unsynced', writeToCloud: local };
-    if (cloud.exists) {
-        const data = normalizeUserData(cloud.data);
-        const missing = local ? local.sessions.filter((s) => !data.sessions.some((c) => c.id === s.id)) : [];
-        if (missing.length === 0) return { data, source: 'cloud', writeToCloud: null };
-        // Finished workouts only on this device: keep them and upload them.
-        const merged = { ...data, sessions: mergeSessions(data.sessions, missing) };
-        return { data: merged, source: 'cloud', writeToCloud: merged };
+    const cloudData = cloud.exists ? normalizeUserData(cloud.data) : null;
+    if (local && localDirty) {
+        // Unsynced edits on this device win, but finished workouts are
+        // append-only: keep the ones that only the cloud row has (other device).
+        const data = cloudData ? { ...local, sessions: mergeSessions(local.sessions, cloudData.sessions) } : local;
+        return { data, source: 'local-unsynced', writeToCloud: data, restoredSessions: 0 };
     }
-    if (local && hasUserContent(local)) return { data: local, source: 'migrated-local', writeToCloud: local };
+    if (cloudData) {
+        const missing = local ? missingSessions(local.sessions, cloudData.sessions) : [];
+        if (missing.length === 0) return { data: cloudData, source: 'cloud', writeToCloud: null, restoredSessions: 0 };
+        const merged = { ...cloudData, sessions: mergeSessions(cloudData.sessions, missing) };
+        return { data: merged, source: 'cloud', writeToCloud: merged, restoredSessions: missing.length };
+    }
+    if (local && hasUserContent(local)) return { data: local, source: 'migrated-local', writeToCloud: local, restoredSessions: 0 };
     const fresh = emptyUserData();
-    return { data: fresh, source: 'new', writeToCloud: fresh };
+    return { data: fresh, source: 'new', writeToCloud: fresh, restoredSessions: 0 };
 }
 
 // ---------- local mirror ----------

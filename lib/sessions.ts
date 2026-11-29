@@ -82,38 +82,9 @@ export function snapshotExercises(list: readonly LoggedExercise[]): LoggedExerci
     return list.map((ex) => ({ id: ex.id, name: ex.name, sets: (ex.sets ?? []).map(cleanSet) }));
 }
 
-const fingerprint = (list: readonly LoggedExercise[]) =>
-    JSON.stringify(snapshotExercises(list).map((ex) => [ex.name, ex.sets.map((s) => [s.weight, s.reps, s.type ?? ''])]));
-
 /** A workout can only be finished when the category has at least one exercise. */
 export function canFinishWorkout(exercises: readonly LoggedExercise[] | undefined): boolean {
     return Array.isArray(exercises) && exercises.some((ex) => ex && typeof ex.name === 'string' && ex.name.trim() !== '');
-}
-
-/**
- * True when the same workout was already finished today: same category, same
- * local day and identical exercises/sets as the latest session of that
- * category. Stops a double tap or a second tap on an unchanged notebook from
- * counting twice; a changed notebook can be finished again.
- */
-export function isDuplicateFinish(
-    sessions: readonly WorkoutSession[],
-    category: string,
-    exercises: readonly LoggedExercise[],
-    now: Date,
-): boolean {
-    let latest: WorkoutSession | null = null;
-    let latestTime = -Infinity;
-    for (const s of sessions) {
-        if (s.category !== category) continue;
-        const t = parseCompletedAt(s.completedAt)?.getTime();
-        if (t !== undefined && t > latestTime) {
-            latest = s;
-            latestTime = t;
-        }
-    }
-    if (!latest || sessionLocalDay(latest) !== localDateKey(now)) return false;
-    return fingerprint(latest.exercises) === fingerprint(exercises);
 }
 
 export function createSession(input: { id: string; category: string; exercises: readonly LoggedExercise[]; now: Date }): WorkoutSession {
@@ -126,17 +97,44 @@ export function createSession(input: { id: string; category: string; exercises: 
 }
 
 /**
- * Adds a session. Idempotent by id (a retried save never adds it twice).
- * Keeps the newest MAX_SESSIONS by completion time; sessions with an invalid
- * date are the first to go when the cap is reached.
+ * The "Antrenmanı Bitir" step on the data: records the attempt `sessionId`
+ * once. Returns the (possibly unchanged) list, or 'empty' when the category
+ * has no exercise. Calling it again with the same id changes nothing.
+ */
+export function finishSession(
+    sessions: readonly WorkoutSession[],
+    notebook: Record<string, LoggedExercise[]>,
+    category: string,
+    sessionId: string,
+    now: Date,
+): { sessions: WorkoutSession[]; created: boolean } | 'empty' {
+    if (sessions.some((s) => s.id === sessionId)) return { sessions: [...sessions], created: false };
+    const exercises = notebook[category] ?? [];
+    if (!canFinishWorkout(exercises)) return 'empty';
+    return { sessions: appendSession(sessions, createSession({ id: sessionId, category, exercises, now })), created: true };
+}
+
+const sessionTime = (s: WorkoutSession) => parseCompletedAt(s.completedAt)?.getTime() ?? -Infinity;
+
+/**
+ * Keeps the newest `max` sessions by completion time (original order kept);
+ * sessions with an invalid date are the first to go.
+ */
+export function capSessions(sessions: readonly WorkoutSession[], max = MAX_SESSIONS): WorkoutSession[] {
+    if (sessions.length <= max) return [...sessions];
+    const keep = new Set([...sessions].sort((a, b) => sessionTime(b) - sessionTime(a)).slice(0, max));
+    return sessions.filter((s) => keep.has(s));
+}
+
+/**
+ * Adds a session. Idempotent by id: the id is created once per "Antrenmanı
+ * Bitir" attempt, so a double tap, a retried request or a re-sync of the same
+ * attempt never adds it twice. Two separate workouts have different ids and
+ * are both kept, even with identical exercises on the same day.
  */
 export function appendSession(sessions: readonly WorkoutSession[], session: WorkoutSession, max = MAX_SESSIONS): WorkoutSession[] {
     if (sessions.some((s) => s.id === session.id)) return [...sessions];
-    const next = [...sessions, session];
-    if (next.length <= max) return next;
-    const time = (s: WorkoutSession) => parseCompletedAt(s.completedAt)?.getTime() ?? -Infinity;
-    const keep = new Set([...next].sort((a, b) => time(b) - time(a)).slice(0, max));
-    return next.filter((s) => keep.has(s));
+    return capSessions([...sessions, session], max);
 }
 
 /**
@@ -145,9 +143,15 @@ export function appendSession(sessions: readonly WorkoutSession[], session: Work
  * the device copy but missing from the cloud row (e.g. an older app version
  * rewrote the row without logs.v2).
  */
-export function mergeSessions(primary: readonly WorkoutSession[], secondary: readonly WorkoutSession[]): WorkoutSession[] {
+export function mergeSessions(primary: readonly WorkoutSession[], secondary: readonly WorkoutSession[], max = MAX_SESSIONS): WorkoutSession[] {
     const ids = new Set(primary.map((s) => s.id));
-    return [...primary, ...secondary.filter((s) => !ids.has(s.id))];
+    return capSessions([...primary, ...secondary.filter((s) => !ids.has(s.id))], max);
+}
+
+/** Ids in `a` that are not in `b`. */
+export function missingSessions(a: readonly WorkoutSession[], b: readonly WorkoutSession[]): WorkoutSession[] {
+    const ids = new Set(b.map((s) => s.id));
+    return a.filter((s) => !ids.has(s.id));
 }
 
 /** Newest first, valid dates only; for the history list. */

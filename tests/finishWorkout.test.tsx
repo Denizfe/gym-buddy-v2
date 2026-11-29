@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import WorkoutLog from '../components/WorkoutLog';
 import TodayPanel from '../components/TodayPanel';
 import type { FinishResult } from '../components/WorkoutSessions';
-import { appendSession, canFinishWorkout, createSession, isDuplicateFinish } from '../lib/sessions';
+import { finishSession } from '../lib/sessions';
 import { localDateKey } from '../lib/date';
 import type { LoggedExercise, UserProfile, WorkoutSession } from '../types';
 
@@ -20,20 +20,20 @@ const deferred = <T,>() => {
 };
 
 /**
- * Notebook + Today panel wired like App does it: finishing appends a session
- * through the same pure functions App uses, then "saves" with `save`.
+ * Notebook + Today panel wired like App does it: finishing goes through the
+ * same finishSession() App.finishWorkout uses, then "saves" with `save`.
  */
 function Harness({ initialLogs, save }: { initialLogs: Record<string, LoggedExercise[]>; save: () => Promise<FinishResult> }) {
     const [logs, setLogs] = useState(initialLogs);
     const [sessions, setSessions] = useState<WorkoutSession[]>([]);
     const latest = React.useRef(sessions);
-    const onFinish = async (category: string): Promise<FinishResult> => {
-        const exercises = logs[category] ?? [];
-        const now = new Date();
-        if (!canFinishWorkout(exercises)) return 'empty';
-        if (isDuplicateFinish(latest.current, category, exercises, now)) return 'duplicate';
-        latest.current = appendSession(latest.current, createSession({ id: `s${latest.current.length + 1}`, category, exercises, now }));
-        setSessions(latest.current);
+    const onFinish = async (category: string, sessionId: string): Promise<FinishResult> => {
+        const result = finishSession(latest.current, logs, category, sessionId, new Date());
+        if (result === 'empty') return 'empty';
+        if (result.created) {
+            latest.current = result.sessions;
+            setSessions(latest.current);
+        }
         return save();
     };
     return (
@@ -64,7 +64,7 @@ function Harness({ initialLogs, save }: { initialLogs: Record<string, LoggedExer
     );
 }
 
-const finishButton = () => within(screen.getByTestId('finish-workout')).getByRole('button');
+const finishButton = () => within(screen.getByTestId('finish-workout')).getAllByRole('button')[0];
 
 describe('Antrenmanı Bitir', () => {
     it('is disabled without an exercise in the category', () => {
@@ -89,8 +89,8 @@ describe('Antrenmanı Bitir', () => {
         await act(async () => pending.resolve('saved'));
 
         expect(save).toHaveBeenCalledTimes(1);
-        expect(await screen.findByText(/Antrenman kaydedildi/)).toBeTruthy();
-        expect(finishButton().textContent).toBe('Bugün tamamlandı ✓');
+        expect(await screen.findByText(/Not defterindeki kayıtlar korunuyor/)).toBeTruthy();
+        expect(finishButton().textContent).toBe('Antrenman kaydedildi ✓');
         expect((finishButton() as HTMLButtonElement).disabled).toBe(true);
         expect(JSON.parse(screen.getByTestId('notebook').textContent!)).toEqual(logs);
         expect(screen.getByTestId('today-streak').textContent).toMatch(/1\s*gün/);
@@ -100,6 +100,25 @@ describe('Antrenmanı Bitir', () => {
         expect(within(history).getByText(MUSCLE_GROUPS[1])).toBeTruthy();
         expect(history.textContent).toContain('1 egzersiz · 1 set');
         expect(history.textContent).toContain('Bench Press: 60 kg × 10');
+    });
+
+    it('a real second workout with the same exercises is recorded after "Yeni antrenmana başla"', async () => {
+        const { MUSCLE_GROUPS } = await import('../constants');
+        const save = vi.fn(async (): Promise<FinishResult> => 'saved');
+        render(<Harness initialLogs={{ [MUSCLE_GROUPS[1]]: bench }} save={save} />);
+
+        await act(async () => fireEvent.click(finishButton()));
+        // A stray extra tap after success does nothing.
+        await act(async () => fireEvent.click(finishButton()));
+        expect(screen.getByTestId('recent-sessions').querySelectorAll('details')).toHaveLength(1);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Yeni antrenmana başla' }));
+        expect(finishButton().textContent).toBe('Antrenmanı Bitir');
+        await act(async () => fireEvent.click(finishButton()));
+
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(screen.getByTestId('recent-sessions').querySelectorAll('details')).toHaveLength(2);
+        expect(screen.getByTestId('today-streak').textContent).toMatch(/1\s*gün/); // same day, one streak day
     });
 
     it('save fails: kept on the device, explains it, and retries without adding a second session', async () => {
@@ -114,7 +133,7 @@ describe('Antrenmanı Bitir', () => {
 
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Tekrar dene' })));
         expect(save).toHaveBeenCalledTimes(2);
-        expect(screen.getByText(/Antrenman kaydedildi/)).toBeTruthy();
+        expect(screen.getByText(/Not defterindeki kayıtlar korunuyor/)).toBeTruthy();
         expect(screen.getByTestId('recent-sessions').querySelectorAll('details')).toHaveLength(1);
     });
 

@@ -15,7 +15,7 @@ interface WorkoutLogProps {
     sessions?: WorkoutSession[];
     /** Logged in and data loaded: "Antrenmanı Bitir" can save. */
     canFinish?: boolean;
-    onFinishWorkout?: (category: string) => Promise<FinishResult>;
+    onFinishWorkout?: (category: string, sessionId: string) => Promise<FinishResult>;
     onRetrySync?: () => Promise<FinishResult>;
 }
 

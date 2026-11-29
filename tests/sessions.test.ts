@@ -4,7 +4,7 @@ import {
     appendSession,
     canFinishWorkout,
     createSession,
-    isDuplicateFinish,
+    finishSession,
     mergeSessions,
     normalizeSessions,
     parseCompletedAt,
@@ -141,19 +141,34 @@ describe('finishing a workout', () => {
         expect(canFinishWorkout(bench)).toBe(true);
     });
 
-    it('14. double tap: the same id is never appended twice, and the same workout today is a duplicate', () => {
+    it('14. double tap / retried request / re-sync of the same attempt: one session', () => {
         const s = createSession({ id: 's1', category: 'Göğüs', exercises: bench, now });
         const once = appendSession([], s);
         expect(appendSession(once, s)).toHaveLength(1);
-        expect(isDuplicateFinish(once, 'Göğüs', bench, now)).toBe(true);
+        const first = finishSession([], { Göğüs: bench }, 'Göğüs', 'attempt-1', now);
+        if (first === 'empty') throw new Error('unexpected');
+        expect(first.created).toBe(true);
+        const again = finishSession(first.sessions, { Göğüs: bench }, 'Göğüs', 'attempt-1', new Date(now.getTime() + 5000));
+        if (again === 'empty') throw new Error('unexpected');
+        expect(again.created).toBe(false);
+        expect(again.sessions).toEqual(first.sessions); // completedAt not rewritten by the retry
+        expect(mergeSessions(first.sessions, first.sessions)).toHaveLength(1); // offline re-sync
     });
 
-    it('a changed notebook, another category or another day is not a duplicate', () => {
-        const once = [createSession({ id: 's1', category: 'Göğüs', exercises: bench, now })];
-        const changed = [{ ...bench[0], sets: [...bench[0].sets, { weight: '60', reps: '8' }] }];
-        expect(isDuplicateFinish(once, 'Göğüs', changed, now)).toBe(false);
-        expect(isDuplicateFinish(once, 'Sırt', bench, now)).toBe(false);
-        expect(isDuplicateFinish(once, 'Göğüs', bench, new Date('2026-11-30T09:00:00.000Z'))).toBe(false);
+    it('a real second workout, same exercises, same day: both are kept', () => {
+        const a = finishSession([], { Göğüs: bench }, 'Göğüs', 'morning', new Date('2026-11-29T06:00:00.000Z'));
+        if (a === 'empty') throw new Error('unexpected');
+        const b = finishSession(a.sessions, { Göğüs: bench }, 'Göğüs', 'evening', new Date('2026-11-29T17:00:00.000Z'));
+        if (b === 'empty') throw new Error('unexpected');
+        expect(b.created).toBe(true);
+        expect(b.sessions.map((x) => x.id)).toEqual(['morning', 'evening']);
+        expect(b.sessions[0].exercises).toEqual(b.sessions[1].exercises);
+        expect(sessionDays(b.sessions).size).toBe(1); // still one streak day
+    });
+
+    it('finishing an empty category records nothing', () => {
+        expect(finishSession([], { Göğüs: [] }, 'Göğüs', 'x', now)).toBe('empty');
+        expect(finishSession([], {}, 'Sırt', 'x', now)).toBe('empty');
     });
 
     it('keeps the newest sessions when the cap is reached', () => {

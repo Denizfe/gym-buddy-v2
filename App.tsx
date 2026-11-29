@@ -31,13 +31,16 @@ import { emptyUserData, type LoadSource } from './services/userData';
 import { loadUserData, saveUserData, flushPending } from './services/userSync';
 import { isNative, scheduleWaterReminders, cancelWaterReminders, hapticTap, askNotificationPermissionOnce } from './services/native';
 import { localDateKey } from './lib/date';
-import { appendSession, canFinishWorkout, createSession, isDuplicateFinish, newSessionId } from './lib/sessions';
+import { finishSession, mergeSessions, missingSessions } from './lib/sessions';
 import type { FinishResult } from './components/WorkoutSessions';
 import { App as CapApp } from '@capacitor/app';
 import { Network } from '@capacitor/network';
 import { Keyboard } from '@capacitor/keyboard';
 
 const SAVE_DEBOUNCE_MS = 800;
+
+const restoredNotice = (n: number) =>
+    `${n} tamamlanmış antrenman buluttan silinmişti (muhtemelen eski bir uygulama sürümü). Bu cihazdaki kopyadan geri yüklendi. Lütfen tüm cihazlarınızda uygulamayı güncelleyin.`;
 
 const statusFromSource = (source: LoadSource): TodayDataStatus =>
     source === 'offline-local' || source === 'offline-empty' ? 'offline' : 'ok';
@@ -88,7 +91,10 @@ const App: React.FC = () => {
                 setUserEmail(user.email ?? null);
                 if (loadedFor !== user.id) {
                     loadedFor = user.id;
-                    const { data, source } = await loadUserData(user.id);
+                    const { data, source, restoredSessions } = await loadUserData(user.id);
+                    // Logged out or switched account while loading: drop the result.
+                    if (loadedFor !== user.id) return;
+                    if (restoredSessions > 0) setAuthNotice(restoredNotice(restoredSessions));
                     setDataStatus(statusFromSource(source));
                     setUserProfile(data.profile);
                     setLogs(data.logs);
@@ -146,13 +152,28 @@ const App: React.FC = () => {
     const latest = useRef({ userProfile, logs, sessions, waterData });
     latest.current = { userProfile, logs, sessions, waterData };
 
+    // Saving merges in sessions finished on another device; show them too.
+    const userRef = useRef(currentUser);
+    userRef.current = currentUser;
+    const mergeIntoState = useCallback((uid: string, written: WorkoutSession[]) => {
+        if (userRef.current !== uid) return;
+        const extra = missingSessions(written, latest.current.sessions);
+        if (extra.length === 0) return;
+        const next = mergeSessions(latest.current.sessions, extra);
+        latest.current = { ...latest.current, sessions: next };
+        setSessions(next);
+    }, []);
+
     const flushSave = useCallback(() => {
         if (!currentUser || !hasLoadedFromDb) return;
         const { userProfile: profile, logs: l, sessions: s, waterData: w } = latest.current;
-        saveUserData(currentUser, { profile, logs: l, sessions: s, waterData: w }).catch((error) => {
+        const uid = currentUser;
+        saveUserData(uid, { profile, logs: l, sessions: s, waterData: w })
+            .then((written) => mergeIntoState(uid, written.sessions))
+            .catch((error) => {
             console.warn('Cloud save failed; data kept locally:', (error as { code?: string })?.code ?? 'unknown');
         });
-    }, [currentUser, hasLoadedFromDb]);
+    }, [currentUser, hasLoadedFromDb, mergeIntoState]);
 
     useEffect(() => {
         if (!currentUser || !hasLoadedFromDb) return;
@@ -163,8 +184,6 @@ const App: React.FC = () => {
     // Today panel "Tekrar dene": the cloud row could not be read at login.
     // Current edits go to the local mirror (marked unsynced) first, so the
     // reload keeps them and uploads them instead of overwriting them.
-    const userRef = useRef(currentUser);
-    userRef.current = currentUser;
     const retryCloudLoad = useCallback(async () => {
         if (!currentUser || !hasLoadedFromDb) return;
         const uid = currentUser;
@@ -183,42 +202,47 @@ const App: React.FC = () => {
     // "Antrenmanı Bitir": an explicit, separate event. It snapshots the
     // category's exercises with the real completion time and saves at once
     // (not debounced). The notebook itself is left unchanged.
+    // `sessionId` is created once per finish attempt by the button: a double
+    // tap or a retry of the same attempt reuses it and never adds a second
+    // session; a new workout (even identical) gets a new id and is kept.
     const finishWorkout = useCallback(
-        async (category: string): Promise<FinishResult> => {
+        async (category: string, sessionId: string): Promise<FinishResult> => {
             if (!currentUser || !hasLoadedFromDb) return 'unavailable';
             const uid = currentUser;
             const current = latest.current;
-            const exercises = current.logs[category] ?? [];
-            const now = new Date();
-            if (!canFinishWorkout(exercises)) return 'empty';
-            // latest.current is updated synchronously below, so a second tap
-            // that arrives before React re-renders is caught here as well.
-            if (isDuplicateFinish(current.sessions, category, exercises, now)) return 'duplicate';
-            const next = appendSession(current.sessions, createSession({ id: newSessionId(), category, exercises, now }));
-            latest.current = { ...current, sessions: next };
-            setSessions(next);
+            const result = finishSession(current.sessions, current.logs, category, sessionId, new Date());
+            if (result === 'empty') return 'empty';
+            const next = result.sessions;
+            if (result.created) {
+                // Updated synchronously so a second call before the re-render sees it.
+                latest.current = { ...current, sessions: next };
+                setSessions(next);
+            }
             try {
                 // Writes the device copy first (marked unsynced), then the cloud row.
-                await saveUserData(uid, { profile: current.userProfile, logs: current.logs, sessions: next, waterData: current.waterData });
+                const written = await saveUserData(uid, { profile: current.userProfile, logs: current.logs, sessions: next, waterData: current.waterData });
+                mergeIntoState(uid, written.sessions);
                 return 'saved';
             } catch {
                 return 'local';
             }
         },
-        [currentUser, hasLoadedFromDb],
+        [currentUser, hasLoadedFromDb, mergeIntoState],
     );
 
     /** Retry after 'local': uploads the device copy (which already holds the session). */
     const retryWorkoutSync = useCallback(async (): Promise<FinishResult> => {
         if (!currentUser || !hasLoadedFromDb) return 'unavailable';
+        const uid = currentUser;
         const { userProfile: profile, logs: l, sessions: s, waterData: w } = latest.current;
         try {
-            await saveUserData(currentUser, { profile, logs: l, sessions: s, waterData: w });
+            const written = await saveUserData(uid, { profile, logs: l, sessions: s, waterData: w });
+            mergeIntoState(uid, written.sessions);
             return 'saved';
         } catch {
             return 'local';
         }
-    }, [currentUser, hasLoadedFromDb]);
+    }, [currentUser, hasLoadedFromDb, mergeIntoState]);
 
     // ---------- app lifecycle, back button, network ----------
     // Upload changes made while offline as soon as the connection is back.
