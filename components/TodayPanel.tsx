@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
-import type { LoggedExercise, WaterData } from '../types';
+import type { LoggedExercise, WaterData, WorkoutSession } from '../types';
 import { waterProgress, workoutDays, workoutStreak } from '../lib/today';
+import { sessionDays } from '../lib/sessions';
 import { ChatIcon, DumbbellIcon, NotebookIcon, WaterDropIcon } from '../constants';
 
 export type TodayShortcut = 'water' | 'logWorkout' | 'notebook' | 'chat';
@@ -10,6 +11,8 @@ interface Props {
     isLoggedIn: boolean;
     waterData: WaterData;
     logs: Record<string, LoggedExercise[]>;
+    /** Finished workouts ("Antrenmanı Bitir"); their completion day feeds the streak. */
+    sessions?: WorkoutSession[];
     /** Local YYYY-MM-DD, kept current by App (midnight / resume). */
     todayKey: string;
     /** 'offline': the cloud row could not be read; the device copy is shown. */
@@ -37,12 +40,12 @@ const SHORTCUTS: { id: TodayShortcut; label: string; icon: React.ReactNode }[] =
  * "Bugün" summary at the top of the home screen. Read-only: it derives
  * everything from data already loaded by App and never writes records.
  */
-const TodayPanel: React.FC<Props> = ({ isLoggedIn, waterData, logs, todayKey, dataStatus, onRetry, onShortcut, onLogin }) => {
+const TodayPanel: React.FC<Props> = ({ isLoggedIn, waterData, logs, sessions, todayKey, dataStatus, onRetry, onShortcut, onLogin }) => {
     const water = useMemo(() => waterProgress(waterData, todayKey), [waterData, todayKey]);
     const streak = useMemo(() => {
         const [y, m, d] = todayKey.split('-').map(Number);
-        return workoutStreak(workoutDays(logs), new Date(y, m - 1, d));
-    }, [logs, todayKey]);
+        return workoutStreak([...workoutDays(logs), ...sessionDays(sessions)], new Date(y, m - 1, d));
+    }, [logs, sessions, todayKey]);
 
     return (
         <section aria-labelledby="today-title" className="max-w-3xl mx-auto mb-6 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">

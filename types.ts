@@ -73,12 +73,26 @@ export interface LoggedExercise {
     name: string;
     sets: SetLog[];
     /**
-     * Local calendar day (YYYY-MM-DD) the exercise was performed. Not written
-     * yet: the notebook is an undated template today. Reserved for dated
-     * workout sessions; the Today panel's streak only counts exercises that
-     * carry this field, so it never invents workout days.
+     * Legacy/optional local day (YYYY-MM-DD). No app version writes it; dated
+     * workouts are stored as WorkoutSession (below). Still honoured by the
+     * Today streak if present, never invented.
      */
     date?: string;
+}
+
+/**
+ * A finished workout ("Antrenmanı Bitir"). Stored in user_data.logs.v2.
+ * `completedAt` is the real completion instant, ISO 8601 UTC
+ * (`Date#toISOString`, e.g. 2026-11-29T20:30:00.000Z). The calendar day is
+ * derived from it in the device's time zone when needed; it is never rewritten.
+ */
+export interface WorkoutSession {
+    id: string;
+    completedAt: string;
+    /** Notebook category (muscle group) the workout was finished in. */
+    category: string;
+    /** Snapshot of that category's exercises and sets at completion. */
+    exercises: LoggedExercise[];
 }
 
 export interface ParsedWorkout {

@@ -20,7 +20,9 @@ Water progress, workout streak, and shortcuts. Read-only. The streak counts only
 exercises that have a `date` field, so it shows **0 / "no dated workout yet"**
 until step 1 writes dates. See `lib/today.ts` and `components/TodayPanel.tsx`.
 
-## 1. Dated workout sessions
+## 1. Dated workout sessions: implemented (`feat/dated-workout-records`)
+
+See `docs/DATED_WORKOUTS.md`. The plan below is kept for reference; the notebook is **not** cleared on finish (decision 2026-11-30).
 
 | Aspect | Plan |
 |---|---|

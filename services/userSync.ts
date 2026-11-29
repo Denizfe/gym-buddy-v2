@@ -2,6 +2,7 @@
 // userData.ts so the decision logic can be unit-tested without a network.
 
 import { supabase } from './supabase';
+import { mergeSessions, normalizeSessions, serializeLogs } from '../lib/sessions';
 import {
     decideInitialData,
     isLocalDirty,
@@ -44,22 +45,50 @@ export async function loadUserData(uid: string): Promise<LoadDecision> {
     return decision;
 }
 
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
 /**
- * Upserts the whole row. The local mirror is written first and marked
- * "unsynced" until the server confirms, so edits made offline survive app
- * restarts and are uploaded on the next successful save/load.
+ * Upserts the whole row. `logs` is written as { v1: notebook, v2: sessions }.
+ * The local mirror is written first and marked "unsynced" until the server
+ * confirms, so edits made offline survive app restarts and are uploaded on
+ * the next successful save/load.
+ *
+ * Finished workouts are append-only, so before writing, the sessions already
+ * in the cloud row are read and merged in (union by id). A whole-row write
+ * from this device therefore never drops a workout another device saved, and
+ * re-uploads any workout an older app version (beta.1–beta.3) dropped. The
+ * read and the write are two requests, not a transaction: see
+ * docs/DATED_WORKOUTS.md for the remaining race and the server-side fix.
+ *
+ * Resolves with what was written (sessions possibly extended).
  */
-export async function saveUserData(uid: string, data: UserData): Promise<void> {
+// Saves can overlap (debounced autosave, "Antrenmanı Bitir", retry). Only the
+// newest save per user may update the mirror / clear the unsynced flag after
+// the network round trip, otherwise an older save could hide newer edits.
+const saveSeq = new Map<string, number>();
+
+export async function saveUserData(uid: string, data: UserData): Promise<UserData> {
+    const seq = (saveSeq.get(uid) ?? 0) + 1;
+    saveSeq.set(uid, seq);
     writeLocalBackup(uid, data);
     setLocalDirty(uid, true);
+    const current = await withTimeout(supabase.from(TABLE).select('logs').eq('id', uid).maybeSingle());
+    if (current.error) throw current.error;
+    const cloudLogs = (current.data as { logs?: unknown } | null)?.logs;
+    const cloudSessions = normalizeSessions(isObj(cloudLogs) ? cloudLogs.v2 : undefined);
+    const merged: UserData = { ...data, sessions: mergeSessions(data.sessions ?? [], cloudSessions) };
     const { error } = await withTimeout(
         supabase.from(TABLE).upsert(
-            { id: uid, profile: data.profile, logs: data.logs, water_data: data.waterData, updated_at: new Date().toISOString() },
+            { id: uid, profile: merged.profile, logs: serializeLogs(merged.logs, merged.sessions), water_data: merged.waterData, updated_at: new Date().toISOString() },
             { onConflict: 'id' },
         ),
     );
     if (error) throw error;
-    setLocalDirty(uid, false);
+    if (saveSeq.get(uid) === seq) {
+        writeLocalBackup(uid, merged);
+        setLocalDirty(uid, false);
+    }
+    return merged;
 }
 
 /** Uploads pending offline changes, if any. */

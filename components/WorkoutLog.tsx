@@ -1,7 +1,8 @@
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { MUSCLE_GROUPS } from '../constants';
-import type { LoggedExercise, SetLog, UserProfile } from '../types';
+import type { LoggedExercise, SetLog, UserProfile, WorkoutSession } from '../types';
 import Card from './shared/Card';
+import { FinishWorkoutButton, RecentSessions, type FinishResult } from './WorkoutSessions';
 
 interface WorkoutLogProps {
     logs: Record<string, LoggedExercise[]>;
@@ -10,7 +11,15 @@ interface WorkoutLogProps {
     setUserProfile: React.Dispatch<React.SetStateAction<UserProfile>>;
     /** Opened from the Today panel's "Antrenman kaydet": focus the add-exercise field. */
     focusAddExercise?: boolean;
+    /** Finished workouts; shown in "Son antrenmanlar". */
+    sessions?: WorkoutSession[];
+    /** Logged in and data loaded: "Antrenmanı Bitir" can save. */
+    canFinish?: boolean;
+    onFinishWorkout?: (category: string, sessionId: string) => Promise<FinishResult>;
+    onRetrySync?: () => Promise<FinishResult>;
 }
+
+const unavailable = async (): Promise<FinishResult> => 'unavailable';
 
 // Set rows: the type selector gets the widest column so its label is not cut
 // off on narrow phones (it previously had 4/12 of the row and showed "💪 Çalış").
@@ -25,7 +34,17 @@ export const SET_TYPE_OPTIONS = [
     { value: 'drop', label: 'Drop', className: 'text-rose-400' },
 ] as const;
 
-const WorkoutLog: React.FC<WorkoutLogProps> = ({ logs, setLogs, userProfile, setUserProfile, focusAddExercise = false }) => {
+const WorkoutLog: React.FC<WorkoutLogProps> = ({
+    logs,
+    setLogs,
+    userProfile,
+    setUserProfile,
+    focusAddExercise = false,
+    sessions = [],
+    canFinish = false,
+    onFinishWorkout = unavailable,
+    onRetrySync = unavailable,
+}) => {
     const addExerciseInput = useRef<HTMLInputElement>(null);
     useEffect(() => {
         if (!focusAddExercise) return;
@@ -573,6 +592,21 @@ const WorkoutLog: React.FC<WorkoutLogProps> = ({ logs, setLogs, userProfile, set
                         </div>
                     )))}
                 </div>
+
+                <div className="mt-6 pt-4 border-t border-slate-700/50">
+                    <FinishWorkoutButton
+                        category={selectedCategory}
+                        exercises={currentExercises}
+                        sessions={sessions}
+                        canFinish={canFinish}
+                        onFinish={onFinishWorkout}
+                        onRetrySync={onRetrySync}
+                    />
+                </div>
+            </Card>
+
+            <Card>
+                <RecentSessions sessions={sessions} />
             </Card>
         </div>
     );
