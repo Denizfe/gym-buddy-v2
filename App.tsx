@@ -27,11 +27,11 @@ import {
 } from './constants';
 import { parseWorkoutFromText } from './services/geminiService';
 import { auth } from './services/supabase';
-import { emptyUserData, type LoadSource } from './services/userData';
+import { emptyUserData, type LoadSource, type UserData } from './services/userData';
 import { loadUserData, saveUserData, flushPending } from './services/userSync';
 import { isNative, scheduleWaterReminders, cancelWaterReminders, hapticTap, askNotificationPermissionOnce } from './services/native';
 import { localDateKey } from './lib/date';
-import { finishSession, mergeSessions, missingSessions } from './lib/sessions';
+import { finishSession, mergeSessions, missingSessions, withoutDeleted } from './lib/sessions';
 import type { FinishResult } from './components/WorkoutSessions';
 import { App as CapApp } from '@capacitor/app';
 import { Network } from '@capacitor/network';
@@ -155,11 +155,13 @@ const App: React.FC = () => {
     // Saving merges in sessions finished on another device; show them too.
     const userRef = useRef(currentUser);
     userRef.current = currentUser;
-    const mergeIntoState = useCallback((uid: string, written: WorkoutSession[]) => {
+    const mergeIntoState = useCallback((uid: string, written: Pick<UserData, 'sessions' | 'deletedSessionIds'>) => {
         if (userRef.current !== uid) return;
-        const extra = missingSessions(written, latest.current.sessions);
-        if (extra.length === 0) return;
-        const next = mergeSessions(latest.current.sessions, extra);
+        const extra = missingSessions(written.sessions, latest.current.sessions);
+        const deleted = written.deletedSessionIds ?? [];
+        const hasDeleted = deleted.length > 0 && latest.current.sessions.some((s) => deleted.includes(s.id));
+        if (extra.length === 0 && !hasDeleted) return;
+        const next = withoutDeleted(mergeSessions(latest.current.sessions, extra), deleted);
         latest.current = { ...latest.current, sessions: next };
         setSessions(next);
     }, []);
@@ -169,7 +171,7 @@ const App: React.FC = () => {
         const { userProfile: profile, logs: l, sessions: s, waterData: w } = latest.current;
         const uid = currentUser;
         saveUserData(uid, { profile, logs: l, sessions: s, waterData: w })
-            .then((written) => mergeIntoState(uid, written.sessions))
+            .then((written) => mergeIntoState(uid, written))
             .catch((error) => {
             console.warn('Cloud save failed; data kept locally:', (error as { code?: string })?.code ?? 'unknown');
         });
@@ -221,7 +223,7 @@ const App: React.FC = () => {
             try {
                 // Writes the device copy first (marked unsynced), then the cloud row.
                 const written = await saveUserData(uid, { profile: current.userProfile, logs: current.logs, sessions: next, waterData: current.waterData });
-                mergeIntoState(uid, written.sessions);
+                mergeIntoState(uid, written);
                 return 'saved';
             } catch {
                 return 'local';
@@ -237,7 +239,7 @@ const App: React.FC = () => {
         const { userProfile: profile, logs: l, sessions: s, waterData: w } = latest.current;
         try {
             const written = await saveUserData(uid, { profile, logs: l, sessions: s, waterData: w });
-            mergeIntoState(uid, written.sessions);
+            mergeIntoState(uid, written);
             return 'saved';
         } catch {
             return 'local';

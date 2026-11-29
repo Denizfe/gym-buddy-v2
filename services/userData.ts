@@ -3,7 +3,7 @@
 // changes made while offline ("dirty" flag).
 
 import type { LoggedExercise, UserProfile, WaterData, WorkoutSession } from '../types';
-import { mergeSessions, missingSessions, normalizeSessions } from '../lib/sessions';
+import { mergeSessions, missingSessions, normalizeDeletedIds, normalizeSessions, withoutDeleted } from '../lib/sessions';
 
 export interface UserData {
     profile: UserProfile;
@@ -11,6 +11,8 @@ export interface UserData {
     logs: Record<string, LoggedExercise[]>;
     /** Finished workouts ("Antrenmanı Bitir"). Stored as logs.v2. */
     sessions: WorkoutSession[];
+    /** Deliberately deleted session ids (logs.v2_deleted), kept so they never come back. */
+    deletedSessionIds?: string[];
     waterData: WaterData;
 }
 
@@ -46,9 +48,16 @@ export function normalizeUserData(raw: unknown): UserData {
         logs: normalizeLogs(raw.logs),
         // Local mirror keeps `sessions` next to the plain notebook map; the
         // cloud row keeps them in logs.v2.
-        sessions: normalizeSessions(Array.isArray(raw.sessions) ? raw.sessions : isObj(raw.logs) ? raw.logs.v2 : undefined),
+        ...normalizeSessionsAndDeleted(raw),
         waterData: { ...base.waterData, ...(water as Partial<WaterData>), log },
     };
+}
+
+function normalizeSessionsAndDeleted(raw: Record<string, unknown>): Pick<UserData, 'sessions' | 'deletedSessionIds'> {
+    const logs = isObj(raw.logs) ? raw.logs : {};
+    const deletedSessionIds = normalizeDeletedIds(Array.isArray(raw.deletedSessionIds) ? raw.deletedSessionIds : logs.v2_deleted);
+    const sessions = withoutDeleted(normalizeSessions(Array.isArray(raw.sessions) ? raw.sessions : logs.v2), deletedSessionIds);
+    return deletedSessionIds.length ? { sessions, deletedSessionIds } : { sessions };
 }
 
 /**
@@ -114,14 +123,20 @@ export function decideInitialData(
     if (local && localDirty) {
         // Unsynced edits on this device win, but finished workouts are
         // append-only: keep the ones that only the cloud row has (other device).
-        const data = cloudData ? { ...local, sessions: mergeSessions(local.sessions, cloudData.sessions) } : local;
+        const deleted = [...new Set([...(local.deletedSessionIds ?? []), ...(cloudData?.deletedSessionIds ?? [])])];
+        const data = cloudData
+            ? { ...local, sessions: withoutDeleted(mergeSessions(local.sessions, cloudData.sessions), deleted), ...(deleted.length ? { deletedSessionIds: deleted } : {}) }
+            : local;
         return { data, source: 'local-unsynced', writeToCloud: data, restoredSessions: 0 };
     }
     if (cloudData) {
-        const missing = local ? missingSessions(local.sessions, cloudData.sessions) : [];
-        if (missing.length === 0) return { data: cloudData, source: 'cloud', writeToCloud: null, restoredSessions: 0 };
+        // Device-only sessions, minus deliberately deleted ones. Counted after
+        // the 365 cap so a session the cap drops is not "restored" every time.
+        const missing = local ? withoutDeleted(missingSessions(local.sessions, cloudData.sessions), cloudData.deletedSessionIds) : [];
         const merged = { ...cloudData, sessions: mergeSessions(cloudData.sessions, missing) };
-        return { data: merged, source: 'cloud', writeToCloud: merged, restoredSessions: missing.length };
+        const restored = missingSessions(merged.sessions, cloudData.sessions).length;
+        if (restored === 0) return { data: cloudData, source: 'cloud', writeToCloud: null, restoredSessions: 0 };
+        return { data: merged, source: 'cloud', writeToCloud: merged, restoredSessions: restored };
     }
     if (local && hasUserContent(local)) return { data: local, source: 'migrated-local', writeToCloud: local, restoredSessions: 0 };
     const fresh = emptyUserData();

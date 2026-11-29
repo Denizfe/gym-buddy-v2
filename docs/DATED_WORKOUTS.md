@@ -62,10 +62,26 @@ removes `v2` from the cloud row.
 | Wiped, and **no** new-version device has a copy (e.g. a new phone only) | **Lost.** It reappears only if a device with a copy opens the app again. | `syncScenarios` 5 (documents the limit) |
 | Two new-version devices save at the same time | Read-merge-write keeps both. If both read before either writes, the losing device restores its session on its next save. | `syncScenarios` 6 |
 
-The client cannot stop an old version from writing. A complete fix needs a server-side rule. A proposal is in
-`docs/proposals/preserve_workout_sessions.sql`. It is **not applied** and needs owner approval as a migration.
-It would also make concurrent writes safe, because the merge happens inside the database.
+The client cannot stop an old version from writing. The server-side fix is the trigger in
+`supabase/migrations/20261130120000_preserve_workout_sessions.sql`. It is delivered in a separate PR and is
+**not applied to production**. Its audit, the local PostgreSQL test results and the rollout steps are in
+`docs/DB_SESSIONS_TRIGGER.md`.
 
-Until then:
+### Working together with the trigger
+
+The client merge stays in place. The app must also work before the migration is applied, and the two
+merges agree:
+
+* Both are a union by session id. The stored copy wins for an existing id; ids are random UUIDs, so the
+  stored and sent copies are the same session anyway.
+* Both keep the newest 365 sessions by `completedAt` and drop invalid dates first.
+* The load step counts restored sessions **after** the cap. A device-only session older than the newest
+  365 is not reported as "restored" on every start.
+* Deliberate deletion uses `logs.v2_deleted` (session ids, tombstones). The app reads them, hides those
+  sessions, never restores or re-sends them, and passes the list through when it saves. The trigger keeps
+  the list and removes those ids from `v2` for good. **No delete button exists yet.** Deleting the whole
+  account (the `auth.users` row, with cascade) is unaffected.
+
+Until the migration is applied:
 * Every device that uses the account must be updated.
 * The "Son antrenmanlar" card states this risk in the app.
