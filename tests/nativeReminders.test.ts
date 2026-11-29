@@ -10,7 +10,7 @@ const ln = vi.hoisted(() => ({
     getPending: vi.fn(async () => ({ notifications: [] as { id: number }[] })),
 }));
 
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true } }));
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true }, registerPlugin: () => ({}) }));
 vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: ln }));
 vi.mock('@capacitor/browser', () => ({ Browser: {} }));
 vi.mock('@capacitor/camera', () => ({ Camera: {}, CameraResultType: {}, CameraSource: {} }));

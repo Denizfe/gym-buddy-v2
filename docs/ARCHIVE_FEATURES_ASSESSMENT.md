@@ -27,7 +27,7 @@ tracking all depend on sessions.
 
 ## Plan (small, independent steps)
 
-1. **Dashboard v1 (no new data):** a "Bugün" home card with water progress and
+1. **Dashboard v1 (no new data)** — *done 2026-11-29 on `feat/today-dashboard` as the "Bugün" panel at the top of the Egzersizler tab (no new tab); the streak stays 0 until step 2 writes dated sessions. Next steps are detailed in `NEXT_FEATURES_PLAN.md`.* a "Bugün" home card with water progress and
    streak (existing data), a profile completeness hint, and shortcuts to AI
    Buddy and the meal analyzer. New component, behind the existing bottom-nav
    "Egzersizler" tab or as a new tab. Acceptance: no change to stored data; unit

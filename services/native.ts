@@ -1,7 +1,7 @@
 // Thin wrappers around Capacitor plugins with browser fallbacks, so components
 // work the same on Android and on the web build.
 
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
@@ -67,9 +67,81 @@ export async function resizeToJpeg(source: Blob | string): Promise<PickedImage> 
     }
 }
 
+// ---------- camera permission ----------
+
+/**
+ * App-level view of the CAMERA permission.
+ *  - `prompt`: never asked → the system dialog will appear.
+ *  - `denied-retry`: refused once; Android still shows the dialog next time.
+ *  - `blocked`: refused permanently ("don't ask again", or refused twice on
+ *    Android 11+). The dialog no longer appears; only Settings can change it.
+ */
+export type CameraPermission = 'granted' | 'prompt' | 'denied-retry' | 'blocked' | 'unsupported';
+
+/** Maps Capacitor's PermissionState for the camera alias. */
+export function mapCameraPermission(state: string | undefined): CameraPermission {
+    switch (state) {
+        case 'granted':
+        case 'limited':
+            return 'granted';
+        case 'prompt':
+            return 'prompt';
+        // Capacitor reports this when shouldShowRequestPermissionRationale() is true,
+        // i.e. after a first refusal.
+        case 'prompt-with-rationale':
+            return 'denied-retry';
+        // Asked before and Android no longer shows the dialog.
+        case 'denied':
+            return 'blocked';
+        default:
+            return 'unsupported';
+    }
+}
+
+export async function getCameraPermission(): Promise<CameraPermission> {
+    if (!isNative) return 'unsupported';
+    try {
+        const status = await Camera.checkPermissions();
+        return mapCameraPermission(status.camera);
+    } catch {
+        return 'unsupported';
+    }
+}
+
+export const CAMERA_DENIED_MESSAGE =
+    'Kamera izni verilmedi. Fotoğraf çekmek için tekrar deneyip izin verebilir ya da galeriden seçebilirsiniz.';
+export const CAMERA_BLOCKED_MESSAGE =
+    "Kamera izni kapalı. Fotoğraf çekmek için Ayarlar'dan Gym Buddy'ye kamera izni verin ya da galeriden seçin.";
+
+/** Thrown when taking a photo failed because the camera permission is missing. */
+export class CameraPermissionError extends Error {
+    constructor(readonly blocked: boolean) {
+        super(blocked ? CAMERA_BLOCKED_MESSAGE : CAMERA_DENIED_MESSAGE);
+        this.name = 'CameraPermissionError';
+    }
+}
+
+/** Local native plugin (android/.../AppSettingsPlugin.java). */
+const AppSettings = registerPlugin<{ open(): Promise<void> }>('AppSettings');
+
+/**
+ * Opens Android's "App info" screen for Gym Buddy (Permissions are one tap
+ * away). Returns false on the web or if the screen could not be opened.
+ */
+export async function openAppSettings(): Promise<boolean> {
+    if (!isNative) return false;
+    try {
+        await AppSettings.open();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /**
  * On Android: native sheet "Camera / Gallery" via @capacitor/camera. Taking a
- * photo asks for the CAMERA permission the first time; the gallery uses the
+ * photo asks for the CAMERA permission (the plugin requests it before opening
+ * the camera and never opens the camera without it); the gallery uses the
  * Android photo picker, which needs no storage permission.
  * On the web: callers use an <input type="file"> and pass the File to resizeToJpeg.
  */
@@ -94,7 +166,9 @@ export async function pickImageNative(): Promise<PickedImage> {
         const msg = e instanceof Error ? e.message : String(e);
         if (/cancel/i.test(msg)) throw new ImagePickCancelled(msg);
         if (/denied|permission/i.test(msg)) {
-            throw new Error('Kamera izni verilmedi. Fotoğraf çekmek için Ayarlar > Uygulamalar > Gym Buddy > İzinler bölümünden kameraya izin verin ya da galeriden seçin.');
+            // Distinguish "refused once" from "refused permanently" after the fact:
+            // the state Android reports now decides whether Settings is the only way.
+            throw new CameraPermissionError((await getCameraPermission()) === 'blocked');
         }
         throw e instanceof Error ? e : new Error(msg);
     }
