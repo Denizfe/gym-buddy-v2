@@ -255,3 +255,38 @@ describe('offline queue and account isolation', () => {
         expect(localStorage.getItem(`gym_buddy_unsynced_${UID}`)).toBe('1');
     });
 });
+
+describe('compatibility with the database trigger (migration 20261130120000)', () => {
+    it('deliberately deleted sessions (logs.v2_deleted) are not restored, shown or re-sent', async () => {
+        useDevice('A');
+        let { data } = await loadUserData(UID);
+        data = await finishOn(data, 's1', '2026-11-29T17:00:00.000Z');
+        data = await finishOn(data, 's2', '2026-11-29T18:00:00.000Z');
+        // s2 deleted elsewhere: the trigger keeps a tombstone and removes it from v2
+        const row = db.rows.get(UID)!;
+        db.rows.set(UID, { ...row, logs: { v1: { Göğüs: bench }, v2: [session('s1', '2026-11-29T17:00:00.000Z')], v2_deleted: ['s2'] } });
+
+        const reopened = await loadUserData(UID); // device A still has s2 in its mirror
+        expect(reopened.restoredSessions).toBe(0);
+        expect(reopened.data.sessions.map((s) => s.id)).toEqual(['s1']);
+        expect(reopened.data.deletedSessionIds).toEqual(['s2']);
+
+        await saveUserData(UID, data); // stale in-memory copy that still has s2
+        const logs = db.rows.get(UID)!.logs as { v2: WorkoutSession[]; v2_deleted: string[] };
+        expect(logs.v2.map((s) => s.id)).toEqual(['s1']);
+        expect(logs.v2_deleted).toEqual(['s2']); // passed through, not dropped
+    });
+
+    it('a device-only session older than the newest 365 is not "restored" on every start', async () => {
+        const newest = Array.from({ length: 365 }, (_, i) => session(`n${i}`, new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString()));
+        const row = db.rows.get(UID)!;
+        db.rows.set(UID, { ...row, logs: { v1: { Göğüs: bench }, v2: newest } });
+        useDevice('A');
+        const mirror = { ...emptyUserData(), sessions: [session('ancient', '2020-01-01T00:00:00.000Z')] };
+        localStorage.setItem(`gym_buddy_backup_${UID}`, JSON.stringify(mirror));
+        const first = await loadUserData(UID);
+        expect(first.restoredSessions).toBe(0);
+        expect(first.writeToCloud).toBeNull();
+        expect(first.data.sessions).toHaveLength(365);
+    });
+});

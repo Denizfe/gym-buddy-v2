@@ -70,9 +70,25 @@ export function normalizeSessions(raw: unknown): WorkoutSession[] {
     return out;
 }
 
-/** Wire format of the `logs` column. */
-export function serializeLogs(notebook: Record<string, LoggedExercise[]>, sessions: WorkoutSession[]) {
-    return { v1: notebook, v2: sessions };
+/**
+ * Ids of deliberately deleted sessions (`logs.v2_deleted`). The database
+ * trigger (migration 20261130120000) keeps them and removes these ids from v2
+ * for good; the app filters them too so a device copy never brings one back.
+ */
+export function normalizeDeletedIds(raw: unknown): string[] {
+    if (!Array.isArray(raw)) return [];
+    return [...new Set(raw.filter((x): x is string => typeof x === 'string' && x !== ''))];
+}
+
+export function withoutDeleted(sessions: readonly WorkoutSession[], deletedIds: readonly string[] | undefined): WorkoutSession[] {
+    if (!deletedIds || deletedIds.length === 0) return [...sessions];
+    const gone = new Set(deletedIds);
+    return sessions.filter((s) => !gone.has(s.id));
+}
+
+/** Wire format of the `logs` column. Tombstones are passed through unchanged. */
+export function serializeLogs(notebook: Record<string, LoggedExercise[]>, sessions: WorkoutSession[], deletedIds: readonly string[] = []) {
+    return deletedIds.length ? { v1: notebook, v2: sessions, v2_deleted: [...deletedIds] } : { v1: notebook, v2: sessions };
 }
 
 const cleanSet = (s: SetLog): SetLog => ({ weight: String(s?.weight ?? ''), reps: String(s?.reps ?? ''), ...(s?.type ? { type: s.type } : {}) });

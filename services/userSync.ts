@@ -2,7 +2,7 @@
 // userData.ts so the decision logic can be unit-tested without a network.
 
 import { supabase } from './supabase';
-import { mergeSessions, normalizeSessions, serializeLogs } from '../lib/sessions';
+import { mergeSessions, normalizeDeletedIds, normalizeSessions, serializeLogs, withoutDeleted } from '../lib/sessions';
 import {
     decideInitialData,
     isLocalDirty,
@@ -76,10 +76,15 @@ export async function saveUserData(uid: string, data: UserData): Promise<UserDat
     if (current.error) throw current.error;
     const cloudLogs = (current.data as { logs?: unknown } | null)?.logs;
     const cloudSessions = normalizeSessions(isObj(cloudLogs) ? cloudLogs.v2 : undefined);
-    const merged: UserData = { ...data, sessions: mergeSessions(data.sessions ?? [], cloudSessions) };
+    const deleted = [...new Set([...(data.deletedSessionIds ?? []), ...normalizeDeletedIds(isObj(cloudLogs) ? cloudLogs.v2_deleted : undefined)])];
+    const merged: UserData = {
+        ...data,
+        sessions: withoutDeleted(mergeSessions(data.sessions ?? [], cloudSessions), deleted),
+        ...(deleted.length ? { deletedSessionIds: deleted } : {}),
+    };
     const { error } = await withTimeout(
         supabase.from(TABLE).upsert(
-            { id: uid, profile: merged.profile, logs: serializeLogs(merged.logs, merged.sessions), water_data: merged.waterData, updated_at: new Date().toISOString() },
+            { id: uid, profile: merged.profile, logs: serializeLogs(merged.logs, merged.sessions, merged.deletedSessionIds), water_data: merged.waterData, updated_at: new Date().toISOString() },
             { onConflict: 'id' },
         ),
     );
