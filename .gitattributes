@@ -6,3 +6,4 @@ android/gradlew text eol=lf
 *.jar binary
 *.woff binary
 *.woff2 binary
+supabase/**/*.sql text eol=lf
