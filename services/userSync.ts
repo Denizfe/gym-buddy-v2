@@ -2,6 +2,7 @@
 // userData.ts so the decision logic can be unit-tested without a network.
 
 import { supabase } from './supabase';
+import { serializeLogs } from '../lib/sessions';
 import {
     decideInitialData,
     isLocalDirty,
@@ -45,7 +46,7 @@ export async function loadUserData(uid: string): Promise<LoadDecision> {
 }
 
 /**
- * Upserts the whole row. The local mirror is written first and marked
+ * Upserts the whole row. `logs` is written as { v1: notebook, v2: sessions }. The local mirror is written first and marked
  * "unsynced" until the server confirms, so edits made offline survive app
  * restarts and are uploaded on the next successful save/load.
  */
@@ -54,7 +55,7 @@ export async function saveUserData(uid: string, data: UserData): Promise<void> {
     setLocalDirty(uid, true);
     const { error } = await withTimeout(
         supabase.from(TABLE).upsert(
-            { id: uid, profile: data.profile, logs: data.logs, water_data: data.waterData, updated_at: new Date().toISOString() },
+            { id: uid, profile: data.profile, logs: serializeLogs(data.logs, data.sessions ?? []), water_data: data.waterData, updated_at: new Date().toISOString() },
             { onConflict: 'id' },
         ),
     );

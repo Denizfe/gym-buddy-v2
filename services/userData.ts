@@ -2,11 +2,15 @@
 // plus a localStorage mirror used as offline fallback and as a queue for
 // changes made while offline ("dirty" flag).
 
-import type { LoggedExercise, UserProfile, WaterData } from '../types';
+import type { LoggedExercise, UserProfile, WaterData, WorkoutSession } from '../types';
+import { mergeSessions, normalizeSessions } from '../lib/sessions';
 
 export interface UserData {
     profile: UserProfile;
+    /** Notebook (template): category → exercises. Stored as logs.v1. */
     logs: Record<string, LoggedExercise[]>;
+    /** Finished workouts ("Antrenmanı Bitir"). Stored as logs.v2. */
+    sessions: WorkoutSession[];
     waterData: WaterData;
 }
 
@@ -25,6 +29,7 @@ export const initialWaterData: WaterData = { goal: 2500, log: {}, reminderEnable
 export const emptyUserData = (): UserData => ({
     profile: { ...initialProfile },
     logs: {},
+    sessions: [],
     waterData: { ...initialWaterData, log: {} },
 });
 
@@ -39,13 +44,16 @@ export function normalizeUserData(raw: unknown): UserData {
     return {
         profile: isObj(raw.profile) ? { ...base.profile, ...(raw.profile as Partial<UserProfile>) } : base.profile,
         logs: normalizeLogs(raw.logs),
+        // Local mirror keeps `sessions` next to the plain notebook map; the
+        // cloud row keeps them in logs.v2.
+        sessions: normalizeSessions(Array.isArray(raw.sessions) ? raw.sessions : isObj(raw.logs) ? raw.logs.v2 : undefined),
         waterData: { ...base.waterData, ...(water as Partial<WaterData>), log },
     };
 }
 
 /**
- * Logs are a map category → exercises. Rows written by the earlier Supabase
- * prototype wrapped it as { v1: {...}, v2: [...] }; read v1 in that case.
+ * Logs are a map category → exercises. Current rows (and the earlier Supabase
+ * prototype) wrap it as { v1: {...}, v2: [sessions] }; read v1 in that case.
  */
 export function normalizeLogs(raw: unknown): Record<string, LoggedExercise[]> {
     if (!isObj(raw)) return {};
@@ -63,7 +71,8 @@ export function hasUserContent(data: UserData): boolean {
     const profileFilled = [p.name, p.age, p.weight, p.height, p.neck, p.waist, p.hip].some((v) => !!v);
     const logsFilled = Object.values(data.logs).some((list) => Array.isArray(list) && list.length > 0);
     const waterFilled = Object.values(data.waterData.log).some((ml) => ml > 0);
-    return profileFilled || logsFilled || waterFilled;
+    const sessionsFilled = (data.sessions ?? []).length > 0;
+    return profileFilled || logsFilled || waterFilled || sessionsFilled;
 }
 
 export type LoadSource = 'cloud' | 'migrated-local' | 'local-unsynced' | 'new' | 'offline-local' | 'offline-empty';
@@ -78,7 +87,8 @@ export interface LoadDecision {
 /**
  * Decides what to show after login.
  *  - local backup has unsynced edits (made offline) → keep them and upload
- *  - cloud row exists → cloud wins
+ *  - cloud row exists → cloud wins (finished workouts that exist only in
+ *    the local backup are added back: sessions are append-only)
  *  - no cloud row, but a local backup with content → upload the backup
  *  - neither → a fresh row
  *  - cloud unreachable → local backup (or empty); uploaded later
@@ -93,7 +103,14 @@ export function decideInitialData(
         return local ? { data: local, source: 'offline-local', writeToCloud: null } : { data: emptyUserData(), source: 'offline-empty', writeToCloud: null };
     }
     if (local && localDirty) return { data: local, source: 'local-unsynced', writeToCloud: local };
-    if (cloud.exists) return { data: normalizeUserData(cloud.data), source: 'cloud', writeToCloud: null };
+    if (cloud.exists) {
+        const data = normalizeUserData(cloud.data);
+        const missing = local ? local.sessions.filter((s) => !data.sessions.some((c) => c.id === s.id)) : [];
+        if (missing.length === 0) return { data, source: 'cloud', writeToCloud: null };
+        // Finished workouts only on this device: keep them and upload them.
+        const merged = { ...data, sessions: mergeSessions(data.sessions, missing) };
+        return { data: merged, source: 'cloud', writeToCloud: merged };
+    }
     if (local && hasUserContent(local)) return { data: local, source: 'migrated-local', writeToCloud: local };
     const fresh = emptyUserData();
     return { data: fresh, source: 'new', writeToCloud: fresh };
