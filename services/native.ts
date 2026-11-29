@@ -164,6 +164,48 @@ export async function cancelWaterReminders(): Promise<void> {
     if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((n) => ({ id: n.id })) });
 }
 
+async function ensureWaterChannel(): Promise<void> {
+    await LocalNotifications.createChannel({
+        id: WATER_CHANNEL,
+        name: 'Su hatırlatıcıları',
+        description: 'Su içme hatırlatmaları',
+        importance: 4,
+        visibility: 1,
+    }).catch(() => undefined);
+}
+
+export const TEST_REMINDER_ID = FIRST_ID - 1;
+export const TEST_REMINDER_DELAY_SEC = 30;
+
+export type TestReminderResult = 'scheduled' | 'no-permission' | 'unsupported';
+
+/**
+ * Schedules a single water reminder ~30 s from now so the user can confirm on
+ * their own device that reminders really appear (also with the app in the
+ * background). Uses the same channel and icon as the real reminders.
+ */
+export async function scheduleTestReminder(now: Date = new Date()): Promise<TestReminderResult> {
+    if (!isNative) return 'unsupported';
+    const perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') return 'no-permission';
+    await ensureWaterChannel();
+    await LocalNotifications.cancel({ notifications: [{ id: TEST_REMINDER_ID }] }).catch(() => undefined);
+    await LocalNotifications.schedule({
+        notifications: [
+            {
+                id: TEST_REMINDER_ID,
+                title: 'Gym Buddy: Test bildirimi 💧',
+                body: 'Hatırlatıcılar çalışıyor. Su içmeyi unutma!',
+                channelId: WATER_CHANNEL,
+                schedule: { at: new Date(now.getTime() + TEST_REMINDER_DELAY_SEC * 1000), allowWhileIdle: true },
+                isExactNotification: false,
+                smallIcon: 'ic_stat_water',
+            },
+        ],
+    });
+    return 'scheduled';
+}
+
 /**
  * Android: schedules the next 24 h of reminders as individual local
  * notifications (re-done whenever the app starts/resumes or settings change),
@@ -173,13 +215,7 @@ export async function scheduleWaterReminders(intervalMin: number): Promise<void>
     if (!isNative) return;
     const perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') return;
-    await LocalNotifications.createChannel({
-        id: WATER_CHANNEL,
-        name: 'Su hatırlatıcıları',
-        description: 'Su içme hatırlatmaları',
-        importance: 4,
-        visibility: 1,
-    }).catch(() => undefined);
+    await ensureWaterChannel();
     await cancelWaterReminders();
     const times = reminderTimes(new Date(), intervalMin);
     if (!times.length) return;

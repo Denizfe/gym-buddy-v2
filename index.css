@@ -30,10 +30,14 @@ body {
         padding-bottom: calc(var(--bottom-nav-h) + var(--safe-bottom) + 24px);
     }
     /* Prevent iOS/Android zoom-on-focus and give inputs comfortable size. */
-    input,
-    select,
+    input:not(.compact-field),
+    select:not(.compact-field),
     textarea {
         font-size: 16px !important;
+    }
+    /* Dense table-like rows (workout sets): 13px keeps labels readable without truncation. */
+    .compact-field {
+        font-size: 13px !important;
     }
 }
 

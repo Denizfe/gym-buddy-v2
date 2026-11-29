@@ -39,3 +39,6 @@ firestore-debug.log
 ui-debug.log
 .wrangler
 .dev.vars
+
+# Supabase CLI local state
+supabase/.temp/

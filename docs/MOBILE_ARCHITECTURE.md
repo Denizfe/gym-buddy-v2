@@ -147,7 +147,7 @@ Design (`supabase/functions/ai-proxy/`):
 |---|---|---|---|
 | INTERNET | app | Supabase, AI function | install-time |
 | ACCESS_NETWORK_STATE | @capacitor/network | offline banner | install-time |
-| CAMERA | app | meal / water photos | runtime, the first time the user chooses "Fotoğraf Çek"; denial shows how to allow it and the gallery still works |
+| CAMERA | app | meal / water photos | runtime, the first time the user chooses "Fotoğraf Çek"; denial shows an inline message under the photo button explaining how to allow it, and the gallery still works (verified on emulator 2026-11-29) |
 | POST_NOTIFICATIONS | local-notifications | water reminders (Android 13+) | runtime, once on first launch (owner request) and again when the user turns reminders on; denial shows how to enable it in Settings |
 | RECEIVE_BOOT_COMPLETED, WAKE_LOCK | local-notifications | keep scheduled reminders after reboot | install-time |
 | VIBRATE | @capacitor/haptics | light haptic feedback | install-time |

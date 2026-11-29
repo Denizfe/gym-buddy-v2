@@ -10,6 +10,19 @@ interface WorkoutLogProps {
     setUserProfile: React.Dispatch<React.SetStateAction<UserProfile>>;
 }
 
+// Set rows: the type selector gets the widest column so its label is not cut
+// off on narrow phones (it previously had 4/12 of the row and showed "💪 Çalış").
+export const SET_ROW_GRID = 'grid grid-cols-[1rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_1.5rem] gap-1.5 sm:gap-2';
+
+export const SET_TYPE_OPTIONS = [
+    // Plain words: the closed selector shows this text in a ~80 dp wide column,
+    // where emoji + word did not fit. Set types are still colour-coded.
+    { value: 'working', label: 'Çalışma', className: 'text-blue-400' },
+    { value: 'warmup', label: 'Isınma', className: 'text-amber-400' },
+    { value: 'bodyweight', label: 'Vücut', className: 'text-teal-400' },
+    { value: 'drop', label: 'Drop', className: 'text-rose-400' },
+] as const;
+
 const WorkoutLog: React.FC<WorkoutLogProps> = ({ logs, setLogs, userProfile, setUserProfile }) => {
     const [selectedCategory, setSelectedCategory] = useState<string>(MUSCLE_GROUPS[1]);
     const [newExerciseName, setNewExerciseName] = useState<string>('');
@@ -413,12 +426,12 @@ const WorkoutLog: React.FC<WorkoutLogProps> = ({ logs, setLogs, userProfile, set
                             
                             <div className="space-y-2.5">
                                 {exercise.sets.length > 0 && (
-                                    <div className="grid grid-cols-12 gap-2 text-[11px] text-slate-400 font-semibold tracking-wider uppercase pl-1">
-                                        <div className="col-span-1 text-center">No</div>
-                                        <div className="col-span-4">Set Tipi</div>
-                                        <div className="col-span-3">Ağırlık (kg)</div>
-                                        <div className="col-span-3">Tekrar</div>
-                                        <div className="col-span-1"></div>
+                                    <div className={`${SET_ROW_GRID} text-[11px] text-slate-400 font-semibold tracking-wide uppercase px-1.5`}>
+                                        <div className="text-center">No</div>
+                                        <div>Set Tipi</div>
+                                        <div title="Ağırlık (kg)">Kg</div>
+                                        <div>Tekrar</div>
+                                        <div></div>
                                     </div>
                                 )}
                                 
@@ -444,27 +457,29 @@ const WorkoutLog: React.FC<WorkoutLogProps> = ({ logs, setLogs, userProfile, set
                                     }
 
                                     return (
-                                        <div key={setIndex} className={`grid grid-cols-12 gap-2 items-center p-1.5 rounded-lg border ${borderStyle} transition-all duration-200`}>
-                                            <div className="col-span-1 text-center text-xs font-semibold text-slate-500">
+                                        <div key={setIndex} className={`${SET_ROW_GRID} items-center p-1.5 rounded-lg border ${borderStyle} transition-all duration-200`}>
+                                            <div className="text-center text-xs font-semibold text-slate-500">
                                                 {setIndex + 1}
                                             </div>
                                             
                                             {/* Set Type Dropdown Selector */}
-                                            <div className="col-span-4">
+                                            <div className="min-w-0">
                                                 <select
                                                     value={setType}
                                                     onChange={(e) => handleLogChange(selectedCategory, exercise.id, setIndex, 'type', e.target.value)}
-                                                    className={`w-full bg-slate-900/60 border border-slate-700 rounded-md py-1 px-1.5 text-xs font-medium focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-colors ${labelColor}`}
+                                                    aria-label={`${setIndex + 1}. set tipi: ${typeText}`}
+                                                    className={`compact-field w-full min-h-[36px] bg-slate-900/60 border border-slate-700 rounded-md py-1 pl-1.5 pr-6 text-xs font-semibold focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-colors ${labelColor}`}
                                                 >
-                                                    <option value="working" className="text-blue-400 bg-slate-900">💪 Çalışma Seti</option>
-                                                    <option value="warmup" className="text-amber-400 bg-slate-900">🔥 Isınma Seti</option>
-                                                    <option value="bodyweight" className="text-teal-400 bg-slate-900">⚖️ Vücut Ağırlığı</option>
-                                                    <option value="drop" className="text-rose-400 bg-slate-900">📉 Drop Set</option>
+                                                    {SET_TYPE_OPTIONS.map((o) => (
+                                                        <option key={o.value} value={o.value} className={`${o.className} bg-slate-900`}>
+                                                            {o.label}
+                                                        </option>
+                                                    ))}
                                                 </select>
                                             </div>
 
                                             {/* Weight Input */}
-                                            <div className="col-span-3">
+                                            <div className="min-w-0">
                                                 <div className="relative">
                                                     <input 
                                                         type="number"
@@ -472,7 +487,7 @@ const WorkoutLog: React.FC<WorkoutLogProps> = ({ logs, setLogs, userProfile, set
                                                         placeholder={setType === 'bodyweight' ? (userProfile.weight || '--') : '--'}
                                                         value={log.weight}
                                                         onChange={(e) => handleLogChange(selectedCategory, exercise.id, setIndex, 'weight', e.target.value)}
-                                                        className="w-full bg-slate-900/60 border border-slate-700 rounded-md py-1 px-2 text-white text-xs focus:ring-1 focus:ring-blue-500 transition appearance-none [-moz-appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                        className="compact-field w-full min-h-[36px] bg-slate-900/60 border border-slate-700 rounded-md py-1 px-1.5 text-white text-xs focus:ring-1 focus:ring-blue-500 transition appearance-none [-moz-appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                                         aria-label={`${setIndex + 1}. set ağırlık`}
                                                     />
                                                     {setType === 'bodyweight' && !log.weight && userProfile.weight && (
@@ -489,20 +504,20 @@ const WorkoutLog: React.FC<WorkoutLogProps> = ({ logs, setLogs, userProfile, set
                                             </div>
 
                                             {/* Reps Input */}
-                                            <div className="col-span-3">
+                                            <div className="min-w-0">
                                                 <input 
                                                     type="number"
                                                     inputMode="decimal"
                                                     placeholder="--"
                                                     value={log.reps}
                                                     onChange={(e) => handleLogChange(selectedCategory, exercise.id, setIndex, 'reps', e.target.value)}
-                                                    className="w-full bg-slate-900/60 border border-slate-700 rounded-md py-1 px-2 text-white text-xs focus:ring-1 focus:ring-blue-500 transition appearance-none [-moz-appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                    className="compact-field w-full min-h-[36px] bg-slate-900/60 border border-slate-700 rounded-md py-1 px-1.5 text-white text-xs focus:ring-1 focus:ring-blue-500 transition appearance-none [-moz-appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                                     aria-label={`${setIndex + 1}. set tekrar`}
                                                 />
                                             </div>
 
                                             {/* Delete Set */}
-                                            <div className="col-span-1 text-center">
+                                            <div className="text-center">
                                                 <button 
                                                     onClick={() => handleDeleteSet(selectedCategory, exercise.id, setIndex)}
                                                     className="text-slate-500 hover:text-red-400 transition-colors duration-200 p-1 rounded-full hover:bg-slate-700/50 focus:outline-none"
