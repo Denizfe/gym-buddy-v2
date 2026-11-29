@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { MUSCLE_GROUPS } from '../constants';
 import type { LoggedExercise, SetLog, UserProfile } from '../types';
 import Card from './shared/Card';
@@ -8,6 +8,8 @@ interface WorkoutLogProps {
     setLogs: React.Dispatch<React.SetStateAction<Record<string, LoggedExercise[]>>>;
     userProfile: UserProfile;
     setUserProfile: React.Dispatch<React.SetStateAction<UserProfile>>;
+    /** Opened from the Today panel's "Antrenman kaydet": focus the add-exercise field. */
+    focusAddExercise?: boolean;
 }
 
 // Set rows: the type selector gets the widest column so its label is not cut
@@ -23,7 +25,13 @@ export const SET_TYPE_OPTIONS = [
     { value: 'drop', label: 'Drop', className: 'text-rose-400' },
 ] as const;
 
-const WorkoutLog: React.FC<WorkoutLogProps> = ({ logs, setLogs, userProfile, setUserProfile }) => {
+const WorkoutLog: React.FC<WorkoutLogProps> = ({ logs, setLogs, userProfile, setUserProfile, focusAddExercise = false }) => {
+    const addExerciseInput = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (!focusAddExercise) return;
+        addExerciseInput.current?.scrollIntoView({ block: 'center' });
+        addExerciseInput.current?.focus();
+    }, [focusAddExercise]);
     const [selectedCategory, setSelectedCategory] = useState<string>(MUSCLE_GROUPS[1]);
     const [newExerciseName, setNewExerciseName] = useState<string>('');
     const [bodyWeight, setBodyWeight] = useState<string>(userProfile.weight || '');
@@ -280,11 +288,13 @@ const WorkoutLog: React.FC<WorkoutLogProps> = ({ logs, setLogs, userProfile, set
                     
                     <form onSubmit={handleAddExercise} className="flex gap-2 w-full sm:w-auto">
                         <input 
+                            ref={addExerciseInput}
                             type="text"
+                            aria-label="Yeni egzersiz adı"
                             value={newExerciseName}
                             onChange={(e) => setNewExerciseName(e.target.value)}
                             placeholder="Yeni Egzersiz Ekle (Örn: Bench Press)"
-                            className="flex-grow sm:w-64 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                            className="flex-grow min-w-0 sm:w-64 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
                         />
                         <button type="submit" className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-2 px-4 rounded-lg transition-colors duration-200 whitespace-nowrap">
                             Ekle

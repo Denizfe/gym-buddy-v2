@@ -27,7 +27,7 @@ Android app. The backend is **Supabase** (project `gym-buddy-ai`,
 │               PostgREST upsert/select of own user_data row                  │
 │  localStorage mirror + "unsynced" flag → offline edits uploaded later       │
 │  Native plugins: App Camera Haptics Keyboard Network LocalNotifications     │
-│                  SplashScreen StatusBar Browser                             │
+│                  SplashScreen StatusBar Browser + local AppSettings         │
 └───────────────┬──────────────────────────────────┬──────────────────────────┘
                 │ HTTPS (publishable key + user JWT)│ POST /functions/v1/ai-proxy
                 ▼                                   ▼
@@ -147,7 +147,7 @@ Design (`supabase/functions/ai-proxy/`):
 |---|---|---|---|
 | INTERNET | app | Supabase, AI function | install-time |
 | ACCESS_NETWORK_STATE | @capacitor/network | offline banner | install-time |
-| CAMERA | app | meal / water photos | runtime, the first time the user chooses "Fotoğraf Çek"; denial shows an inline message under the photo button explaining how to allow it, and the gallery still works (verified on emulator 2026-11-29) |
+| CAMERA | app | meal / water photos | runtime, the first time the user chooses "Fotoğraf Çek". First refusal: inline message, the next tap shows the system dialog again. Permanent refusal (Capacitor state `denied`): inline message plus an **"Ayarlara Git"** button that opens Android's App info screen (local plugin `AppSettingsPlugin.java`); on return the permission is re-checked and the camera is never started automatically. The gallery always works. Verified on the emulator on 2026-11-29. |
 | POST_NOTIFICATIONS | local-notifications | water reminders (Android 13+) | runtime, once on first launch (owner request) and again when the user turns reminders on; denial shows how to enable it in Settings |
 | RECEIVE_BOOT_COMPLETED, WAKE_LOCK | local-notifications | keep scheduled reminders after reboot | install-time |
 | VIBRATE | @capacitor/haptics | light haptic feedback | install-time |

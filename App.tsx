@@ -11,6 +11,7 @@ import BodyFatCalculator from './components/BodyFatCalculator';
 import WaterTracker from './components/WaterTracker';
 import Spinner from './components/shared/Spinner';
 import PasswordRecovery from './components/PasswordRecovery';
+import TodayPanel, { type TodayDataStatus, type TodayShortcut } from './components/TodayPanel';
 import {
     DumbbellIcon,
     CalculatorIcon,
@@ -26,7 +27,7 @@ import {
 } from './constants';
 import { parseWorkoutFromText } from './services/geminiService';
 import { auth } from './services/supabase';
-import { emptyUserData } from './services/userData';
+import { emptyUserData, type LoadSource } from './services/userData';
 import { loadUserData, saveUserData, flushPending } from './services/userSync';
 import { isNative, scheduleWaterReminders, cancelWaterReminders, hapticTap, askNotificationPermissionOnce } from './services/native';
 import { localDateKey } from './lib/date';
@@ -35,6 +36,9 @@ import { Network } from '@capacitor/network';
 import { Keyboard } from '@capacitor/keyboard';
 
 const SAVE_DEBOUNCE_MS = 800;
+
+const statusFromSource = (source: LoadSource): TodayDataStatus =>
+    source === 'offline-local' || source === 'offline-empty' ? 'offline' : 'ok';
 
 interface NavItem {
     id: NavigationTab;
@@ -53,6 +57,8 @@ const App: React.FC = () => {
     const [todayKey, setTodayKey] = useState(() => localDateKey());
     const [recoveryMode, setRecoveryMode] = useState(false);
     const [authNotice, setAuthNotice] = useState<string | null>(null);
+    const [dataStatus, setDataStatus] = useState<TodayDataStatus>('ok');
+    const [focusAddExercise, setFocusAddExercise] = useState(false);
 
     const [userProfile, setUserProfile] = useState<UserProfile>(() => emptyUserData().profile);
     const [logs, setLogs] = useState<Record<string, LoggedExercise[]>>({});
@@ -66,6 +72,7 @@ const App: React.FC = () => {
             return tab;
         });
         setMoreOpen(false);
+        setFocusAddExercise(false);
         window.scrollTo({ top: 0 });
     }, []);
 
@@ -78,7 +85,8 @@ const App: React.FC = () => {
                 setUserEmail(user.email ?? null);
                 if (loadedFor !== user.id) {
                     loadedFor = user.id;
-                    const { data } = await loadUserData(user.id);
+                    const { data, source } = await loadUserData(user.id);
+                    setDataStatus(statusFromSource(source));
                     setUserProfile(data.profile);
                     setLogs(data.logs);
                     setWaterData(data.waterData);
@@ -94,6 +102,7 @@ const App: React.FC = () => {
                 setLogs(empty.logs);
                 setWaterData(empty.waterData);
                 setHasLoadedFromDb(false);
+                setDataStatus('ok');
             }
             setAuthLoading(false);
         };
@@ -145,6 +154,25 @@ const App: React.FC = () => {
         const id = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
         return () => clearTimeout(id);
     }, [userProfile, logs, waterData, currentUser, hasLoadedFromDb, flushSave]);
+
+    // Today panel "Tekrar dene": the cloud row could not be read at login.
+    // Current edits go to the local mirror (marked unsynced) first, so the
+    // reload keeps them and uploads them instead of overwriting them.
+    const userRef = useRef(currentUser);
+    userRef.current = currentUser;
+    const retryCloudLoad = useCallback(async () => {
+        if (!currentUser || !hasLoadedFromDb) return;
+        const uid = currentUser;
+        setDataStatus('retrying');
+        const { userProfile: profile, logs: l, waterData: w } = latest.current;
+        await saveUserData(uid, { profile, logs: l, waterData: w }).catch(() => undefined);
+        const { data, source } = await loadUserData(uid);
+        if (userRef.current !== uid) return; // logged out / switched account meanwhile
+        setUserProfile(data.profile);
+        setLogs(data.logs);
+        setWaterData(data.waterData);
+        setDataStatus(statusFromSource(source));
+    }, [currentUser, hasLoadedFromDb]);
 
     // ---------- app lifecycle, back button, network ----------
     // Upload changes made while offline as soon as the connection is back.
@@ -286,6 +314,29 @@ const App: React.FC = () => {
     );
 
     const goLogin = useCallback(() => setActiveTab(NavigationTab.LOGIN), [setActiveTab]);
+
+    // Today panel shortcuts open the existing screens (no second implementation).
+    const handleTodayShortcut = useCallback(
+        (target: TodayShortcut) => {
+            hapticTap();
+            switch (target) {
+                case 'water':
+                    setActiveTab(NavigationTab.WATER_TRACKER);
+                    break;
+                case 'logWorkout':
+                    setActiveTab(NavigationTab.WORKOUT_LOG);
+                    setFocusAddExercise(true);
+                    break;
+                case 'notebook':
+                    setActiveTab(NavigationTab.WORKOUT_LOG);
+                    break;
+                case 'chat':
+                    setActiveTab(NavigationTab.AI_COACH);
+                    break;
+            }
+        },
+        [setActiveTab],
+    );
     const isLoggedIn = currentUser !== null;
 
     const renderContent = () => {
@@ -300,7 +351,15 @@ const App: React.FC = () => {
 
         switch (activeTab) {
             case NavigationTab.WORKOUT_LOG:
-                return <WorkoutLog logs={logs} setLogs={setLogs} userProfile={userProfile} setUserProfile={setUserProfile} />;
+                return (
+                    <WorkoutLog
+                        logs={logs}
+                        setLogs={setLogs}
+                        userProfile={userProfile}
+                        setUserProfile={setUserProfile}
+                        focusAddExercise={focusAddExercise}
+                    />
+                );
             case NavigationTab.WATER_TRACKER:
                 return (
                     <WaterTracker
@@ -349,7 +408,21 @@ const App: React.FC = () => {
                 return isLoggedIn ? null : <Login onLoginSuccess={handleLoginSuccess} />;
             case NavigationTab.WORKOUTS:
             default:
-                return <WorkoutPlanner isLoggedIn={isLoggedIn} onSavePlan={handleSavePlanFromPlanner} onLoginRedirect={goLogin} />;
+                return (
+                    <>
+                        <TodayPanel
+                            isLoggedIn={isLoggedIn}
+                            waterData={waterData}
+                            logs={logs}
+                            todayKey={todayKey}
+                            dataStatus={dataStatus}
+                            onRetry={retryCloudLoad}
+                            onShortcut={handleTodayShortcut}
+                            onLogin={goLogin}
+                        />
+                        <WorkoutPlanner isLoggedIn={isLoggedIn} onSavePlan={handleSavePlanFromPlanner} onLoginRedirect={goLogin} />
+                    </>
+                );
         }
     };
 

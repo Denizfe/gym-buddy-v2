@@ -72,6 +72,13 @@ export interface LoggedExercise {
     id: string;
     name: string;
     sets: SetLog[];
+    /**
+     * Local calendar day (YYYY-MM-DD) the exercise was performed. Not written
+     * yet: the notebook is an undated template today. Reserved for dated
+     * workout sessions; the Today panel's streak only counts exercises that
+     * carry this field, so it never invents workout days.
+     */
+    date?: string;
 }
 
 export interface ParsedWorkout {
