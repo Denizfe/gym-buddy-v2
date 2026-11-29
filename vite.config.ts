@@ -9,7 +9,7 @@ const DEFAULT_SUPABASE_URL = 'https://ksxjmzesbwaijiocwbwx.supabase.co';
  * access is limited to the Supabase project (auth, database, AI edge function).
  * (Not applied in dev, where Vite injects inline scripts.)
  */
-function cspPlugin(urls: string[]): Plugin {
+function cspPlugin(urls: string[], allowLocalHttp = false): Plugin {
     const origins = new Set<string>();
     for (const u of urls.filter(Boolean)) {
         let origin: string;
@@ -18,9 +18,11 @@ function cspPlugin(urls: string[]): Plugin {
         } catch {
             throw new Error(`Invalid URL in build configuration: ${u}`);
         }
-        if (!origin.startsWith('https://')) throw new Error(`${u} must use https:// in production builds.`);
+        // `--mode qa-local` only: a local Supabase stack on http://localhost (emulator via adb reverse).
+        const localHttp = allowLocalHttp && /^http:\/\/localhost:\d+$/.test(origin);
+        if (!origin.startsWith('https://') && !localHttp) throw new Error(`${u} must use https:// in production builds.`);
         origins.add(origin);
-        origins.add(origin.replace('https://', 'wss://'));
+        origins.add(localHttp ? origin.replace('http://', 'ws://') : origin.replace('https://', 'wss://'));
     }
     const csp = [
         "default-src 'self'",
@@ -49,7 +51,7 @@ export default defineConfig(({ mode }) => {
             port: 3000,
             host: '0.0.0.0',
         },
-        plugins: [react(), cspPlugin([env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL, env.VITE_AI_PROXY_URL || ''])],
+        plugins: [react(), cspPlugin([env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL, env.VITE_AI_PROXY_URL || ''], mode === 'qa-local')],
         // NOTE: no `define` of API keys. Nothing secret may be injected into the
         // client bundle; only VITE_* variables are exposed, and they are public.
         resolve: {

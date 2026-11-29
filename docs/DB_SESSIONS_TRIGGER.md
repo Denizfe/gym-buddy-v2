@@ -105,21 +105,11 @@ the client's extra read is redundant but harmless: one small SELECT per save.
     write `logs`), and offline-queue changes in the app.
   * Not done now.
 
-## Rolling it out to production (owner approval required)
+## Rolling it out to production
 
-1. Review and merge this PR. It contains only the migration, rollback, tests and CI job; no app change.
-2. Back up first: Supabase → Database → Backups (on the free plan, export with
-   `supabase db dump --data-only -t public.user_data`).
-3. Apply the migration in the SQL editor by pasting the file, or have Claude apply it with the Supabase
-   `apply_migration` tool after your explicit approval.
-   * **Do not use `supabase db push`.** Production's migration history records the hardening migration as
-     `20261101143638`, but the repository file is `20261101130000`, so `db push` would try to run it again
-     and fail.
-   * Repair that history first if `db push` is wanted later
-     (`supabase migration repair --status applied 20261101130000`, and mark `20261101143638` reverted).
-   * The migration contains no data changes. The two existing rows are not rewritten until their next save.
-4. Check it:
-   * `select tgname from pg_trigger where tgname = 'user_data_preserve_workout_sessions'` returns one row.
-   * Run the Supabase advisors.
-   * Sign in once with the app, save, and check that the row still has `v1`/`v2`.
-5. Rollback, if needed: run the `.down.sql`. The data stays readable by every app version.
+Follow `docs/BETA3_GO_LIVE.md`, sections A–D:
+1. Encrypted backup with a verified restore.
+2. Migration history (the repository file is now `20261101143638_harden_user_data.sql`, matching production).
+3. Apply the migration in the SQL Editor, then run `migration repair --status applied 20261130120000`.
+4. Read-only verification queries.
+5. The Supabase Auth + PostgREST check with two QA accounts.

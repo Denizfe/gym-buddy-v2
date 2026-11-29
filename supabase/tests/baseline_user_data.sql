@@ -19,7 +19,7 @@ create table if not exists public.user_data (
     updated_at timestamptz not null default now()
 );
 
--- from 20261101130000_harden_user_data.sql
+-- from 20261101143638_harden_user_data.sql
 alter table public.user_data
     alter column profile set not null,
     alter column logs set not null,
