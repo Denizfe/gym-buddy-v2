@@ -23,6 +23,8 @@ import {
     hapticTap,
     isNative,
     requestReminderPermission,
+    scheduleTestReminder,
+    TEST_REMINDER_DELAY_SEC,
     REMINDER_END_HOUR,
     REMINDER_START_HOUR,
     type PickedImage,
@@ -462,6 +464,19 @@ const WaterTracker: React.FC<{
         }
     };
 
+    const handleTestReminder = async () => {
+        try {
+            const result = await scheduleTestReminder();
+            setReminderMessage(
+                result === 'scheduled'
+                    ? `Test bildirimi yaklaşık ${TEST_REMINDER_DELAY_SEC} saniye içinde gelecek. Uygulamayı arka plana alıp bekleyebilirsin.`
+                    : 'Bildirim izni yok. Önce "Bildirimleri Aç" ile izin ver veya Ayarlar > Uygulamalar > Gym Buddy > Bildirimler bölümünden aç.',
+            );
+        } catch {
+            setReminderMessage('Test bildirimi planlanamadı.');
+        }
+    };
+
     const handleIntervalChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
         setWaterData(prev => ({ ...prev, reminderInterval: parseInt(e.target.value, 10) }));
     };
@@ -612,6 +627,7 @@ const WaterTracker: React.FC<{
                     <ImagePickerButton
                         onPicked={handleImagePicked}
                         onError={(msg) => setAnalysisError(msg)}
+                        inlineError={false}
                         disabled={isAnalyzing || !aiAvailable(isLoggedIn)}
                         className="w-full bg-indigo-600/90 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold py-4 px-4 rounded-xl transition-all duration-300 flex items-center justify-center gap-3 shadow-lg shadow-indigo-900/30 group"
                     >
@@ -683,6 +699,15 @@ const WaterTracker: React.FC<{
                         </div>
                     )}
                 </div>
+                {isNative && waterData.reminderEnabled && (
+                    <button
+                        type="button"
+                        onClick={handleTestReminder}
+                        className="mt-3 w-full min-h-[44px] rounded-lg border border-slate-600 text-slate-200 text-sm font-medium hover:bg-slate-700 active:bg-slate-700"
+                    >
+                        Test bildirimi gönder ({TEST_REMINDER_DELAY_SEC} sn)
+                    </button>
+                )}
                 {reminderMessage && <p className="text-sm text-slate-300 mt-3 px-2" role="status">{reminderMessage}</p>}
                 <p className="text-xs text-slate-500 mt-2 px-2">
                     {isNative

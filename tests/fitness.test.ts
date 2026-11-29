@@ -79,3 +79,11 @@ describe('US Navy body fat', () => {
         expect(bodyFatCategory('female', 33)).toBe('obese');
     });
 });
+
+describe('workout set type labels (UI regression: truncated selector)', () => {
+    it('are short enough for the narrow set-type column', async () => {
+        const { SET_TYPE_OPTIONS } = await import('../components/WorkoutLog');
+        expect(SET_TYPE_OPTIONS.map((o) => o.value)).toEqual(['working', 'warmup', 'bodyweight', 'drop']);
+        for (const o of SET_TYPE_OPTIONS) expect([...o.label].length).toBeLessThanOrEqual(11);
+    });
+});

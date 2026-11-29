@@ -47,16 +47,23 @@ scan (`npm run verify:bundle`) fails the build if one appears.
    URL: the e-mail is still confirmed, the user then logs in manually; password
    reset needs the redirect URL.) The default Supabase e-mail sender is
    rate-limited (a few e-mails per hour) — configure custom SMTP before a wider beta.
-3. **AI function:**
-   ```bash
-   npx supabase@2 login
-   npm run proxy:deploy        # = supabase functions deploy ai-proxy --no-verify-jwt
-   ```
-   then Dashboard → Edge Functions → Secrets → add `GEMINI_API_KEY`.
-   Health check: `GET https://ksxjmzesbwaijiocwbwx.supabase.co/functions/v1/ai-proxy/health`
-   → `{"ok":true,"configured":true}`.
-   `verify_jwt` is off on purpose (CORS preflight); the function itself rejects
-   requests without a logged-in user's token.
+3. **AI function (`ai-proxy`):** deployed from the repository with the Supabase CLI.
+   * Locally (after `npx supabase@2 login`): `npm run proxy:deploy`
+     (= `supabase functions deploy ai-proxy --no-verify-jwt --use-api --project-ref ksxjmzesbwaijiocwbwx`).
+     `--use-api` bundles on Supabase's side, so Docker is not needed; it uploads
+     `supabase/functions/ai-proxy/*`, `lib/aiParse.ts`, `lib/fitness.ts`, `types.ts`.
+   * From GitHub: Actions → **Deploy Supabase Edge Functions** → Run workflow →
+     type `deploy`. It runs typecheck and tests, deploys, then smoke-tests: health,
+     CORS preflight, unauthenticated request → 401. Needs the repository secrets
+     `SUPABASE_PROJECT_REF` (set) and `SUPABASE_ACCESS_TOKEN`
+     (create it at supabase.com → Account → Access Tokens).
+   * Rollback: run the workflow again on the previous tag or commit
+     ("Use workflow from").
+   * `GEMINI_API_KEY` lives only in Supabase → Edge Functions → Secrets.
+     Health check: `GET https://ksxjmzesbwaijiocwbwx.supabase.co/functions/v1/ai-proxy/health`
+     → `{"ok":true,"configured":true}`.
+   * `verify_jwt` is off on purpose (CORS preflight); the function itself rejects
+     requests without a logged-in user's token.
 4. Free-plan projects are **paused after ~7 days without activity**; the app then
    cannot log in or sync until the project is restored in the dashboard.
 
@@ -85,26 +92,35 @@ cd android && ./gradlew assembleRelease bundleRelease
 Icons/splash are generated from `scripts/generate-brand-assets.mjs`:
 `npm run android:assets`.
 
-### Signing
+### Signing (permanent key since 2026-11-29)
 
-* Without the signing secrets, the **release build type** (not debuggable,
-  WebView debugging off) is signed with the **debug key** of the machine that built
-  it. This is fine for testing but: on CI the debug key changes on every run, so a
-  newer beta cannot be installed over an older one (uninstall first, which deletes
-  local data — cloud data is kept). Google Play will not accept it.
-* For stable signing, create a keystore once and keep it safe (losing it means you
-  can never update the app under the same signature):
-
-  ```bash
-  keytool -genkeypair -v -keystore gym-buddy-release.jks -alias gymbuddy \
-          -keyalg RSA -keysize 4096 -validity 10000
-  base64 -w0 gym-buddy-release.jks   # → secret ANDROID_KEYSTORE_BASE64
+* **Release/upload key:** `C:\Users\deniz\.gymbuddy-signing\gymbuddy-release.jks`
+  (PKCS12, alias `gymbuddy`, RSA 4096, valid until 2054). Its password is in
+  `CREDENTIALS.txt` in the same folder. **Back up both files offline** (password
+  manager + an encrypted USB stick or cloud vault). If the key is lost, updates
+  to installed apps are impossible: users would have to uninstall and install
+  again. Neither file is in the repository (`*.jks`, `*.keystore` are ignored).
+* Certificate fingerprints (public, used for Google sign-in / Play):
+  * SHA-1 `DD:D9:61:D0:CD:22:DA:18:AD:6F:24:39:D8:57:82:FE:28:19:4E:DE`
+  * SHA-256 `9C:19:3A:81:3C:DD:2B:85:ED:23:AA:87:6D:27:46:70:2F:D8:09:E8:FA:32:C2:39:DB:E8:44:0C:E9:CB:07:D4`
+* GitHub Actions secrets (set): `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+  CI signs every release build with this key and **fails** if the APK's certificate
+  SHA-256 differs from `EXPECTED_CERT_SHA256` in the workflow.
+* Local signed build (PowerShell; reads the password without printing it):
+  ```powershell
+  $env:ANDROID_KEYSTORE_PATH = "$env:USERPROFILE\.gymbuddy-signing\gymbuddy-release.jks"
+  $env:ANDROID_KEY_ALIAS = "gymbuddy"
+  $pw = (Select-String -Path "$env:USERPROFILE\.gymbuddy-signing\CREDENTIALS.txt" -Pattern '^store password = key password: (.*)$').Matches[0].Groups[1].Value
+  $env:ANDROID_KEYSTORE_PASSWORD = $pw; $env:ANDROID_KEY_PASSWORD = $pw
+  cd android; .\gradlew assembleRelease bundleRelease
   ```
-
-  Add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-  `ANDROID_KEY_PASSWORD` as repository secrets. CI then signs with it automatically
-  (artifact names change from `-debug-signed` to `-release-signed`). Never commit the
-  keystore (`*.jks`, `*.keystore` are git-ignored).
+* betas 0.1.0-beta.1 and beta.2 were signed with throw-away CI debug keys. Users
+  must **uninstall them once** before installing beta.3. From beta.3 on, updates
+  install in place and keep local data (verified on the emulator: update from
+  versionCode 100 to 101 with the same key, permissions kept).
+* Google Play: when the app is first uploaded, use this key as the **upload key**
+  and enrol in Play App Signing.
 
 ## CI/CD (`.github/workflows/android-build.yml`)
 

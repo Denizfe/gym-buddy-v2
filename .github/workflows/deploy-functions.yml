@@ -1,0 +1,67 @@
+name: Deploy Supabase Edge Functions
+
+# Manual, controlled deployment of supabase/functions/ai-proxy.
+# Run it from Actions → "Deploy Supabase Edge Functions" → Run workflow, and
+# pick the branch/tag to deploy. To roll back, run it again on the previous
+# tag or commit. It never touches the database (no migrations, no db push).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to deploy ai-proxy to the production Supabase project'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-functions
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.inputs.confirm == 'deploy'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Check required secrets
+        run: |
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Secret SUPABASE_ACCESS_TOKEN is missing"; exit 1; }
+          test -n "$SUPABASE_PROJECT_REF" || { echo "::error::Secret SUPABASE_PROJECT_REF is missing"; exit 1; }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check + unit tests (edge function handler included)
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Deploy ai-proxy
+        # verify_jwt is off on purpose: the function checks the user's session
+        # itself and must answer CORS preflight requests.
+        run: npx --yes supabase@2 functions deploy ai-proxy --no-verify-jwt --use-api --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          URL="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/ai-proxy"
+          sleep 5
+          curl -fsS "$URL/health" | tee health.json
+          grep -q '"ok":true' health.json
+          grep -q '"configured":true' health.json || echo "::warning::GEMINI_API_KEY secret is not set in Supabase"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://localhost' -H 'Access-Control-Request-Method: POST' "$URL")
+          test "$code" = "204"
+          code=$(curl -s -o body.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"task":"chat","input":{}}' "$URL")
+          test "$code" = "401" && grep -q auth_required body.json
+          echo "ai-proxy is up and rejects unauthenticated requests."

@@ -17,6 +17,8 @@ concurrency:
 
 env:
   NODE_VERSION: '22'
+  # SHA-256 of the permanent release/upload certificate (alias gymbuddy, created 2026-11-29).
+  EXPECTED_CERT_SHA256: '9c193a813cdd2b85ed23aa876d2746702fd809e8fa32c239dbe8440ce9cb07d4'
   JAVA_VERSION: '21'
 
 jobs:
@@ -130,6 +132,11 @@ jobs:
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
           "$BT/apksigner" verify --print-certs "$APK" | tee "$RUNNER_TEMP/signature.txt"
+          # Release builds must be signed with the permanent Gym Buddy key (public
+          # certificate fingerprint, not a secret). A different key would break updates.
+          if [ "$SIGNING" = "release" ]; then
+            grep -qi "certificate SHA-256 digest: ${EXPECTED_CERT_SHA256}" "$RUNNER_TEMP/signature.txt"               || { echo "::error::APK is not signed with the expected release certificate"; exit 1; }
+          fi
           "$BT/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
           grep -q "package: name='io.github.denizefekaracakaya.gymbuddy'" "$RUNNER_TEMP/badging.txt"
           grep -q "versionName='${VERSION_NAME}'" "$RUNNER_TEMP/badging.txt"

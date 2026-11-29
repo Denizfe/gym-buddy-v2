@@ -1,7 +1,7 @@
 {
   "name": "gym-buddy",
   "private": true,
-  "version": "0.1.0-beta.2",
+  "version": "0.1.0-beta.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,7 +14,7 @@
     "android:open": "cap open android",
     "android:assets": "node scripts/generate-brand-assets.mjs && capacitor-assets generate --android --assetPath resources --iconBackgroundColor \"#1D4ED8\" --iconBackgroundColorDark \"#1D4ED8\" --splashBackgroundColor \"#030712\" --splashBackgroundColorDark \"#030712\"",
     "verify:bundle": "node scripts/verify-bundle.mjs",
-    "proxy:deploy": "npx supabase@2 functions deploy ai-proxy --no-verify-jwt --project-ref ksxjmzesbwaijiocwbwx"
+    "proxy:deploy": "npx supabase@2 functions deploy ai-proxy --no-verify-jwt --use-api --project-ref ksxjmzesbwaijiocwbwx"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",
