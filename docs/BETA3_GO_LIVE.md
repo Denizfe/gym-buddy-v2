@@ -7,7 +7,7 @@ Every step that changes production is marked **[OWNER]** and needs your explicit
 
 | # | Gate | Status | Evidence |
 |---|---|---|---|
-| 1 | PR #8 and PR #7 merged (in that order) | DONE | main `50ed640` |
+| 1 | PR #8 and PR #7 merged (in that order) | DONE | main `50ed640`; PR #9 merged `a5a068e` |
 | 2 | Migration applied in production | NOT YET | live catalog: only `user_data_set_updated_at`; history: only `20261101143638` |
 | 3 | Trigger active and verified | NOT YET | after step C |
 | 4 | RLS checks | DONE locally / pending in production | 43 SQL tests + 14 Supabase Auth/PostgREST checks, local stack |
@@ -27,13 +27,37 @@ bash scripts/backup-user-data.sh
 * Paste the **Session pooler** connection string from Dashboard → Connect. It is read hidden and never stored.
 * 7-Zip asks you for an archive password. Put it in your password manager.
 * The script:
-  1. runs `pg_dump --schema=public` (rows, constraints, indexes, RLS policies, grants, triggers, `set_updated_at`);
-  2. restores the dump into a throw-away local container and compares the row count and an md5 checksum with production;
-  3. encrypts the result (AES-256, file names hidden) into `%USERPROFILE%\.gymbuddy-backups\` (ACL: only you);
-  4. tests the archive.
-* It prints counts and checksums only.
-* **Do not continue unless it prints `restore check: OK`.** Copy the `.7z` to the encrypted USB stick too.
-* Tested end to end against a fake production (`scripts/backup-user-data.test.sh`): PASS.
+  1. reads a checksum of production before the dump, runs `pg_dump --schema=public` (rows, constraints, indexes,
+     RLS policies, grants, triggers, functions), and reads the checksum again. If production changed during
+     the dump, it stops and you run it again.
+     * The checksum covers **every row and every column**: `id`, `profile`, `logs`, `water_data`,
+       `created_at` and `updated_at`.
+     * Each row is taken as `to_jsonb(row)`, which is canonical and lossless (microseconds included), with
+       the time zone pinned to UTC. One md5 is computed over all rows and one per column.
+  2. restores the dump into a throw-away local container, in one transaction per section with
+     `--exit-on-error`. The only entries skipped on purpose are `CREATE SCHEMA public` and its comment;
+     **no restore error is tolerated**.
+  3. compares production and the restored copy line by line:
+     * rows and the md5 of every column;
+     * columns and types;
+     * constraint names and definitions;
+     * index definitions;
+     * RLS enabled/forced;
+     * policy names, roles, `USING`/`WITH CHECK`;
+     * trigger names and definitions;
+     * `public` functions (definition md5, SECURITY DEFINER, `search_path`);
+     * table and function grants.
+  4. encrypts the dump, the TOC and the manifest (AES-256, file names hidden) into
+     `%USERPROFILE%\.gymbuddy-backups\` (ACL: only you).
+  5. extracts the archive again and compares every file byte for byte. A damaged archive is deleted.
+* It prints counts, md5 checksums and schema definitions only, never row contents.
+* **Do not continue unless it ends with `BACKUP OK`.** On any mismatch it exits with code 1 and leaves no archive.
+  Copy the `.7z` to the encrypted USB stick too.
+* Tested end to end against a fake production (`scripts/backup-user-data.test.sh`, also in CI): 19/19.
+  The cases are: everything identical; and logs, `updated_at` (+1 µs), `created_at` (+1 µs), a policy, a
+  trigger, a constraint, a failing restore, a damaged archive, a change during the dump, an extra anon grant,
+  an extra index, RLS off, a changed function, a missing row or a changed column type. Every case except the
+  first fails as it should.
 * Restore from the backup, if ever needed: extract the archive, then
   `pg_restore --clean --if-exists --no-owner -d "<connection string>" gymbuddy-public-*.pgc`.
   This replaces the `public` schema objects and rows with the backup.

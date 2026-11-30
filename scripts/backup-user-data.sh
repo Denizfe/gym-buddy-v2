@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Encrypted backup of the production `public` schema (public.user_data rows,
-# constraints, indexes, RLS policies, grants, triggers, functions), with an
-# automatic restore test in a throw-away local container.
+# constraints, indexes, RLS policies, grants, triggers, functions), verified by
+# a full restore into a throw-away local container.
 #
 # Run it YOURSELF in Git Bash (it asks for secrets interactively):
 #   bash scripts/backup-user-data.sh
@@ -11,65 +11,157 @@
 #   stored, not printed and not written to disk.
 # * 7-Zip asks you for an archive password (AES-256, file names encrypted too).
 #   Keep that password in your password manager.
-# * Reads production only (pg_dump). Nothing in production is changed.
-# * Prints counts and checksums only, never row contents.
+# * Reads production only (pg_dump, SELECTs). Nothing in production is changed.
+# * Prints counts, md5 checksums and schema definitions only, never row contents.
+#
+# The backup counts as valid only if the script ends with "BACKUP OK". It stops
+# with exit code 1, and leaves no archive behind, if:
+#   * production changed while it was being dumped (checksum before != after),
+#   * the restore reports any error,
+#   * any row or column differs after the restore (checksum over all columns),
+#   * columns, constraints, indexes, RLS, policies, triggers, functions or
+#     grants differ after the restore,
+#   * the encrypted archive cannot be extracted again to identical files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 REF=ksxjmzesbwaijiocwbwx
 PG_IMAGE=postgres:17-alpine                                # pg_dump 17.11
 SB_IMAGE=public.ecr.aws/supabase/postgres:17.11.0.004      # for the restore test
-SEVENZIP="${SEVENZIP:-$HOME/scoop/apps/7zip/current/7z.exe}"
-OUT_DIR="${BACKUP_OUT_DIR:-$USERPROFILE/.gymbuddy-backups}"
+DATA_SQL=scripts/sql/backup-data-checksum.sql
+SCHEMA_SQL=scripts/sql/backup-schema-manifest.sql
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 NAME="gymbuddy-public-$STAMP"
+RESTORE=gb-restore-test-$$
+
+winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+fail() { echo "BACKUP FAILED: $*"; exit 1; }
+
+if [ -n "${SEVENZIP:-}" ]; then :
+elif command -v 7z >/dev/null 2>&1; then SEVENZIP=7z
+else SEVENZIP="$HOME/scoop/apps/7zip/current/7z.exe"; fi
+OUT_DIR="${BACKUP_OUT_DIR:-${USERPROFILE:-$HOME}/.gymbuddy-backups}"
+
+# Test hooks, honoured only with BACKUP_TEST_MODE=1 (scripts/backup-user-data.test.sh).
+TEST="${BACKUP_TEST_MODE:-}"
+for v in BACKUP_DOCKER_NET BACKUP_TEST_ARCHIVE_PASSWORD BACKUP_TEST_AFTER_DUMP_SQL BACKUP_TEST_PRE_RESTORE_SQL \
+         BACKUP_TEST_TAMPER_SQL BACKUP_TEST_CORRUPT_ARCHIVE; do
+  if [ -n "${!v:-}" ] && [ -z "$TEST" ]; then fail "$v is a test hook and needs BACKUP_TEST_MODE=1"; fi
+done
 
 read -rsp "Session pooler connection string (input hidden): " PGURL; echo
-# Test hooks (scripts/backup-user-data.test.sh only): another database, a docker network, an archive password.
-if [ -z "${BACKUP_TEST_MODE:-}" ]; then
-  case "$PGURL" in *"$REF"*) ;; *) echo "Refusing: the connection string is not for project $REF"; exit 1 ;; esac
+if [ -z "$TEST" ]; then
+  case "$PGURL" in *"$REF"*) ;; *) fail "the connection string is not for project $REF" ;; esac
 fi
 NET=(); [ -n "${BACKUP_DOCKER_NET:-}" ] && NET=(--network "$BACKUP_DOCKER_NET")
-ZPASS=(-p); [ -n "${BACKUP_TEST_MODE:-}" ] && ZPASS=(-p"$BACKUP_TEST_ARCHIVE_PASSWORD")
+ZPASS=(-p); [ -n "$TEST" ] && ZPASS=(-p"$BACKUP_TEST_ARCHIVE_PASSWORD")
 
 mkdir -p "$OUT_DIR"
-icacls "$(cygpath -w "$OUT_DIR")" /inheritance:r /grant:r "$USERNAME:(OI)(CI)F" >/dev/null
+if command -v icacls >/dev/null 2>&1; then
+  icacls "$(winpath "$OUT_DIR")" /inheritance:r /grant:r "$USERNAME:(OI)(CI)F" >/dev/null
+else
+  chmod 700 "$OUT_DIR"
+fi
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"; docker rm -f gb-restore-test >/dev/null 2>&1 || true' EXIT
+cleanup() { docker rm -f "$RESTORE" >/dev/null 2>&1 || true; rm -rf "$WORK" 2>/dev/null || true; }
+trap cleanup EXIT
 
-echo "== 1. dump (read-only)"
-docker run --rm "${NET[@]}" -e PGURL="$PGURL" -v "$(cygpath -w "$WORK"):/out" "$PG_IMAGE" \
-  sh -c 'pg_dump "$PGURL" --format=custom --schema=public --file=/out/dump.pgc && pg_restore --list /out/dump.pgc > /out/toc.txt'
-grep -E "TABLE public user_data|TABLE DATA public user_data|POLICY public user_data|CONSTRAINT public user_data|TRIGGER public user_data|FUNCTION public set_updated_at|ROW SECURITY public user_data|ACL public TABLE user_data" "$WORK/toc.txt" \
+# psql against production (read-only statements only), SQL from stdin.
+src_sql() { docker run --rm -i "${NET[@]}" -e PGURL="$PGURL" "$PG_IMAGE" psql "$PGURL" -X -q -A -t -v ON_ERROR_STOP=1 -f -; }
+# psql inside the throw-away restore container.
+# MSYS_NO_PATHCONV: Git Bash must not rewrite container paths such as /in/dump.pgc.
+R() { MSYS_NO_PATHCONV=1 docker exec -i "$RESTORE" "$@"; }
+dst_sql() { R psql -X -q -A -t -v ON_ERROR_STOP=1 -U supabase_admin -d postgres -f -; }
+
+echo "== 1. production checksum before the dump (all columns, no contents printed)"
+src_sql < "$DATA_SQL" > "$WORK/src-data-before.txt" || fail "could not read production"
+head -n 2 "$WORK/src-data-before.txt"
+
+echo "== 2. dump (read-only)"
+docker run --rm "${NET[@]}" -e PGURL="$PGURL" -v "$(winpath "$WORK"):/out" "$PG_IMAGE" \
+  sh -c 'pg_dump "$PGURL" --format=custom --schema=public --file=/out/dump.pgc && pg_restore --list /out/dump.pgc > /out/toc.txt' \
+  || fail "pg_dump failed"
+grep -E "TABLE public user_data|TABLE DATA public user_data|POLICY public user_data|CONSTRAINT public user_data|TRIGGER public user_data|FUNCTION public|ROW SECURITY public user_data|ACL public TABLE user_data" "$WORK/toc.txt" \
   | sed -E 's/^[0-9]+; [0-9]+ [0-9]+ //' | sort | uniq -c
 
-echo "== 2. production checksum (no contents printed)"
-CHECK_SQL="select count(*) || ' ' || coalesce(md5(string_agg(id::text || profile::text || logs::text || water_data::text, '|' order by id)), '-') from public.user_data"
-PROD_SUM=$(docker run --rm "${NET[@]}" -e PGURL="$PGURL" "$PG_IMAGE" psql "$PGURL" -Atc "$CHECK_SQL")
-echo "rows+md5 (production): $PROD_SUM"
+if [ -n "${BACKUP_TEST_AFTER_DUMP_SQL:-}" ]; then printf '%s\n' "$BACKUP_TEST_AFTER_DUMP_SQL" | src_sql >/dev/null; fi
+
+echo "== 3. production checksum after the dump, and schema manifest"
+src_sql < "$DATA_SQL" > "$WORK/src-data.txt" || fail "could not read production"
+src_sql < "$SCHEMA_SQL" > "$WORK/src-schema.txt" || fail "could not read the production catalog"
 unset PGURL
+if ! cmp -s "$WORK/src-data-before.txt" "$WORK/src-data.txt"; then
+  fail "production data changed while it was being dumped. Nothing was saved; run the script again."
+fi
+echo "unchanged during the dump: OK"
 
-echo "== 3. restore test in a throw-away local container"
-docker run -d --rm --name gb-restore-test -e POSTGRES_PASSWORD=local-test-only -v "$(cygpath -w "$WORK"):/in:ro" "$SB_IMAGE" >/dev/null
-for _ in $(seq 1 60); do docker exec gb-restore-test pg_isready -U postgres -h localhost >/dev/null 2>&1 && break; sleep 2; done; sleep 5
-R() { docker exec gb-restore-test "$@"; }
-R pg_restore -U supabase_admin -d postgres --no-owner --section=pre-data --section=data /in/dump.pgc 2>&1 | grep -v "already exists" || true
-# FK to auth.users: create stub auth rows for the restored ids (local container only)
-R psql -U supabase_admin -d postgres -qc "insert into auth.users (id) select id from public.user_data on conflict do nothing"
-R pg_restore -U supabase_admin -d postgres --no-owner --section=post-data /in/dump.pgc
-LOCAL_SUM=$(R psql -U supabase_admin -d postgres -Atc "$CHECK_SQL")
-echo "rows+md5 (restored):   $LOCAL_SUM"
-R psql -U supabase_admin -d postgres -Atc "select 'policies=' || count(*) from pg_policies where tablename = 'user_data'
-  union all select 'constraints=' || count(*) from pg_constraint where conrelid = 'public.user_data'::regclass
-  union all select 'triggers=' || string_agg(tgname, ',') from pg_trigger where tgrelid = 'public.user_data'::regclass and not tgisinternal
-  union all select 'rls=' || relrowsecurity from pg_class where oid = 'public.user_data'::regclass"
-[ "$PROD_SUM" = "$LOCAL_SUM" ] || { echo "RESTORE CHECK FAILED: checksum differs. Backup NOT valid."; exit 1; }
-echo "restore check: OK (row count and checksum identical)"
+echo "== 4. restore into a throw-away local container"
+docker run -d --rm --name "$RESTORE" -e POSTGRES_PASSWORD=local-test-only -v "$(winpath "$WORK"):/in:ro" "$SB_IMAGE" >/dev/null
+for _ in $(seq 1 60); do R pg_isready -U postgres -h localhost >/dev/null 2>&1 && break; sleep 2; done; sleep 5
+# The image grants anon/authenticated/service_role everything on new objects in
+# public (default privileges of supabase_admin). Remove that, so the restored
+# grants are exactly the ones in the dump; otherwise the grant comparison would
+# (correctly) fail.
+dst_sql >/dev/null <<'SQL'
+alter default privileges for role supabase_admin in schema public revoke all on tables from postgres, anon, authenticated, service_role;
+alter default privileges for role supabase_admin in schema public revoke all on sequences from postgres, anon, authenticated, service_role;
+alter default privileges for role supabase_admin in schema public revoke all on functions from postgres, anon, authenticated, service_role;
+SQL
+if [ -n "${BACKUP_TEST_PRE_RESTORE_SQL:-}" ]; then printf '%s\n' "$BACKUP_TEST_PRE_RESTORE_SQL" | dst_sql >/dev/null; fi
 
-echo "== 4. encrypt (7-Zip AES-256, asks for a password twice)"
-cp "$WORK/toc.txt" "$WORK/$NAME.toc.txt"; mv "$WORK/dump.pgc" "$WORK/$NAME.pgc"
-echo "$PROD_SUM" > "$WORK/$NAME.checksum.txt"
-"$SEVENZIP" a -t7z -mhe=on "${ZPASS[@]}" "$(cygpath -w "$OUT_DIR/$NAME.7z")" "$(cygpath -w "$WORK/$NAME.pgc")" "$(cygpath -w "$WORK/$NAME.toc.txt")" "$(cygpath -w "$WORK/$NAME.checksum.txt")" >/dev/null
-"$SEVENZIP" t "${ZPASS[@]}" "$(cygpath -w "$OUT_DIR/$NAME.7z")" >/dev/null && echo "archive test: OK"
-sha256sum "$OUT_DIR/$NAME.7z"
-echo "Backup: $OUT_DIR/$NAME.7z  (plaintext dump removed). Copy it to your encrypted USB too."
+# Restore list: everything in the dump except the CREATE SCHEMA public entry and its
+# comment, because every Postgres database already has schema public (the only
+# entries skipped on purpose, so no error has to be tolerated). Each section runs
+# in one transaction and stops at the first error.
+grep -vE '^[0-9]+; [0-9]+ [0-9]+ (SCHEMA - public|COMMENT - SCHEMA public) ' "$WORK/toc.txt" > "$WORK/restore.list"
+skipped=$(grep -cE '^[0-9]+; [0-9]+ [0-9]+ (SCHEMA - public|COMMENT - SCHEMA public) ' "$WORK/toc.txt" || true)
+echo "restore list: $(grep -cE '^[0-9]+;' "$WORK/restore.list") entries (skipped on purpose: $skipped, CREATE/COMMENT SCHEMA public)"
+restore() { R pg_restore -U supabase_admin -d postgres --no-owner --single-transaction --exit-on-error -L /in/restore.list "$@" /in/dump.pgc; }
+restore --section=pre-data --section=data || fail "restore (schema + rows) reported an error. Backup NOT valid."
+# FK to auth.users: stub auth rows for the restored ids (local container only).
+printf '%s\n' "insert into auth.users (id) select id from public.user_data on conflict do nothing;" | dst_sql >/dev/null \
+  || fail "could not prepare auth.users in the restore container"
+restore --section=post-data || fail "restore (constraints, triggers, policies) reported an error. Backup NOT valid."
+echo "restore: OK (no errors)"
+
+if [ -n "${BACKUP_TEST_TAMPER_SQL:-}" ]; then printf '%s\n' "$BACKUP_TEST_TAMPER_SQL" | dst_sql >/dev/null; fi
+
+echo "== 5. compare production and the restored copy"
+dst_sql < "$DATA_SQL" > "$WORK/dst-data.txt" || fail "could not read the restored copy"
+dst_sql < "$SCHEMA_SQL" > "$WORK/dst-schema.txt" || fail "could not read the restored catalog"
+grep -E '^(rows|row_md5)=' "$WORK/dst-data.txt" | sed 's/^/restored: /'
+grep -E '^(constraints|indexes|policies|triggers|functions)=|^rls ' "$WORK/src-schema.txt" | sed 's/^/production: /'
+problems=0
+if ! diff -u --label production --label restored "$WORK/src-data.txt" "$WORK/dst-data.txt"; then
+  echo "DATA MISMATCH: row count or column checksum differs (lines above)."; problems=1
+fi
+if ! diff -u --label production --label restored "$WORK/src-schema.txt" "$WORK/dst-schema.txt"; then
+  echo "SCHEMA/SECURITY MISMATCH: definitions differ (lines above)."; problems=1
+fi
+[ "$problems" = 0 ] || fail "the restored copy is not identical. Backup NOT valid; nothing was saved."
+echo "restore check: OK (rows, all columns, schema, RLS, policies, triggers, functions, grants identical)"
+
+echo "== 6. encrypt (7-Zip AES-256, file names hidden)"
+mv "$WORK/dump.pgc" "$WORK/$NAME.pgc"
+cp "$WORK/toc.txt" "$WORK/$NAME.toc.txt"
+cat "$WORK/src-data.txt" "$WORK/src-schema.txt" > "$WORK/$NAME.manifest.txt"
+FILES=("$NAME.pgc" "$NAME.toc.txt" "$NAME.manifest.txt")
+ARCHIVE="$OUT_DIR/$NAME.7z"
+( cd "$WORK" && "$SEVENZIP" a -t7z -mhe=on "${ZPASS[@]}" "$(winpath "$ARCHIVE")" "${FILES[@]}" >/dev/null ) \
+  || { rm -f "$ARCHIVE"; fail "7-Zip could not create the archive"; }
+if [ -n "${BACKUP_TEST_CORRUPT_ARCHIVE:-}" ]; then
+  size=$(wc -c < "$ARCHIVE")
+  printf 'corrupted-by-test' | dd of="$ARCHIVE" bs=1 seek=$((size / 2)) conv=notrunc status=none
+fi
+
+echo "== 7. verify the archive (extract again and compare every file)"
+mkdir "$WORK/verify"
+if ! "$SEVENZIP" x "${ZPASS[@]}" -o"$(winpath "$WORK/verify")" "$(winpath "$ARCHIVE")" >/dev/null; then
+  rm -f "$ARCHIVE"; fail "the encrypted archive could not be extracted (wrong password or damaged). It was deleted."
+fi
+for f in "${FILES[@]}"; do
+  cmp -s "$WORK/$f" "$WORK/verify/$f" || { rm -f "$ARCHIVE"; fail "$f differs after extraction. The archive was deleted."; }
+done
+echo "archive check: OK (extracted, ${#FILES[@]} files byte-identical)"
+sha256sum "$ARCHIVE"
+echo "BACKUP OK: $ARCHIVE (plaintext dump removed). Copy it to your encrypted USB too."
