@@ -34,13 +34,23 @@ STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 NAME="gymbuddy-public-$STAMP"
 RESTORE=gb-restore-test-$$
 
-winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+# Windows path for docker -v and 7-Zip. Uses bash's own `pwd -W`, not an external
+# cygpath: another MSYS installation on PATH (e.g. Anaconda's Library/usr/bin)
+# maps /tmp somewhere else, and the dump then lands in a folder this shell never sees.
+winpath() {
+  case "${OSTYPE:-}" in
+    msys*|cygwin*)
+      if [ -d "$1" ]; then (cd "$1" && pwd -W)
+      else printf '%s/%s' "$(cd "$(dirname "$1")" && pwd -W)" "$(basename "$1")"; fi ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
 fail() { echo "BACKUP FAILED: $*"; exit 1; }
 
 if [ -n "${SEVENZIP:-}" ]; then :
 elif command -v 7z >/dev/null 2>&1; then SEVENZIP=7z
 else SEVENZIP="$HOME/scoop/apps/7zip/current/7z.exe"; fi
-OUT_DIR="${BACKUP_OUT_DIR:-${USERPROFILE:-$HOME}/.gymbuddy-backups}"
+OUT_DIR="${BACKUP_OUT_DIR:-$HOME/.gymbuddy-backups}"
 
 # Test hooks, honoured only with BACKUP_TEST_MODE=1 (scripts/backup-user-data.test.sh).
 TEST="${BACKUP_TEST_MODE:-}"
@@ -62,7 +72,9 @@ if command -v icacls >/dev/null 2>&1; then
 else
   chmod 700 "$OUT_DIR"
 fi
-WORK=$(mktemp -d)
+# Plaintext work files live inside the access-restricted backup folder, never in a
+# shared temp directory, and are removed on exit (also on error or Ctrl+C).
+WORK=$(mktemp -d "$OUT_DIR/.work.XXXXXX")
 cleanup() { docker rm -f "$RESTORE" >/dev/null 2>&1 || true; rm -rf "$WORK" 2>/dev/null || true; }
 trap cleanup EXIT
 
