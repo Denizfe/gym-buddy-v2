@@ -92,6 +92,9 @@ the client's extra read is redundant but harmless: one small SELECT per save.
 
 ## Growth, network cost, future table
 
+Tombstone growth (`v2_deleted`) and the proposed permanent tombstone table: see `docs/TOMBSTONES.md`.
+
+
 * Each save sends the whole row: notebook + up to 365 sessions + water. At about 2 KB per session that is
   ≤ ~0.8 MB in the worst case. It is debounced (one save per burst of edits) and usually much smaller.
 * Measured merge cost is 76–80 ms at the worst-case size.
