@@ -43,7 +43,7 @@ Android app. The backend is **Supabase** (project `gym-buddy-ai`,
 `public.user_data(id uuid PK → auth.users, profile jsonb, logs jsonb, water_data jsonb, created_at, updated_at)`
 — one row per user, same three objects the app always used. Rows written by the
 earlier prototype (`logs = {v1:{…}, v2:[…]}`) are read transparently. Migration
-`supabase/migrations/20261101130000_harden_user_data.sql` adds owner-only policies
+`supabase/migrations/20261101143638_harden_user_data.sql` adds owner-only policies
 for the `authenticated` role, revokes all privileges from `anon`, object/size
 check constraints and an `updated_at` trigger.
 
