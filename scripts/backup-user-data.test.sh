@@ -24,6 +24,10 @@ for _ in $(seq 1 60); do docker exec "$SRC" pg_isready -U postgres -h localhost 
 P() { docker exec -i "$SRC" psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres "$@"; }
 P < supabase/tests/baseline_user_data.sql >/dev/null 2>&1
 P < supabase/migrations/20261130120000_preserve_workout_sessions.sql >/dev/null 2>&1
+# Production sessions do not have auth on the search_path (postgres: "$user", public, extensions),
+# while supabase_admin in the restore container does. Mimic that, so name qualification
+# in deparsed definitions (auth.uid() vs uid()) differs exactly as it does for real.
+P -c "alter role supabase_admin set search_path = \"\$user\", public, extensions;" >/dev/null
 # Production objects are owned by postgres, not supabase_admin.
 P -c "alter table public.user_data owner to postgres;
       alter function public.set_updated_at() owner to postgres;
@@ -103,7 +107,7 @@ run_case "12. extra index -> FAIL" fail "^\+index CREATE INDEX" \
   BACKUP_TEST_TAMPER_SQL="create index user_data_extra on public.user_data (created_at);"
 run_case "13. RLS disabled -> FAIL" fail "^\+rls enabled=false" \
   BACKUP_TEST_TAMPER_SQL="alter table public.user_data disable row level security;"
-run_case "14. function body changed -> FAIL" fail "^\+function set_updated_at\(\) " \
+run_case "14. function body changed -> FAIL" fail "^\+function public\.set_updated_at\(\) " \
   BACKUP_TEST_TAMPER_SQL="create or replace function public.set_updated_at() returns trigger language plpgsql set search_path = '' as \$\$ begin return new; end; \$\$;"
 run_case "15. a row missing -> FAIL" fail "^\+rows=2" \
   BACKUP_TEST_TAMPER_SQL="delete from public.user_data where id = '$C';"
