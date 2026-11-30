@@ -15,7 +15,7 @@ A=11111111-1111-1111-1111-111111111111
 B=22222222-2222-2222-2222-222222222222
 C=33333333-3333-3333-3333-333333333333
 PASS=0; FAIL=0
-cleanup() { docker rm -f "$SRC" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true; }
+cleanup() { docker rm -f "$SRC" >/dev/null 2>&1 || true; docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "${SPY_DIR:-}"; }
 trap cleanup EXIT
 
 docker network create "$NET" >/dev/null
@@ -42,13 +42,35 @@ insert into public.user_data (id, profile, logs, water_data, created_at) values
   ('$C', '{"note":"emoji 💪 and \"quotes\""}', '{"v1":{},"v2":[],"v2_deleted":["s9"]}', '{"x":1e3}', '2026-11-03 12:00:00+00');
 SQL
 
+zbin=$(command -v 7z || echo "$HOME/scoop/apps/7zip/current/7z.exe")
+wp() { case "${OSTYPE:-}" in msys*|cygwin*) if [ -d "$1" ]; then (cd "$1" && pwd -W); else printf '%s/%s' "$(cd "$(dirname "$1")" && pwd -W)" "$(basename "$1")"; fi ;; *) printf '%s' "$1" ;; esac; }
+URL="postgres://supabase_admin:fake-prod-pw@$SRC:5432/postgres"
+sha() { printf '%s' "$1" | sha256sum | cut -c1-64; }
+
+# 7-Zip spy, used as SEVENZIP in every case. It records each call's command line
+# and the sha256 of the password line it received on stdin (never the password
+# itself), then hands the same stdin to the real 7-Zip.
+SPY_DIR=$(mktemp -d); SPY="$SPY_DIR/7z-spy.sh"
+cat > "$SPY" <<'EOF'
+#!/usr/bin/env bash
+IFS= read -r line || true
+printf '%s stdin_sha=%s argv=%s\n' "$1" "$(printf '%s' "$line" | sha256sum | cut -c1-64)" "$*" >> "$SPY_LOG"
+printf '%s\n' "$line" | "$REAL_7Z" "$@"
+EOF
+chmod +x "$SPY"
+
 # run_case <name> <expect: ok|fail> <message regex> [env assignments...]
+# Script stdin: $CASE_STDIN if set (prompt tests), else just the connection string.
+# Every case also checks: no 7-Zip call carried a password on its command line
+# (only a bare "-p" for `a`, none for `x`), and the output does not contain it.
 run_case() {
   local name=$1 expect=$2 regex=$3; shift 3
   local out_dir; out_dir=$(mktemp -d)
   local log code=0
-  log=$(echo "postgres://supabase_admin:fake-prod-pw@$SRC:5432/postgres" | \
+  SPY_LOG="$SPY_DIR/$(date +%s%N).log"; : > "$SPY_LOG"
+  log=$(printf '%s' "${CASE_STDIN:-$URL$'\n'}" | \
         env BACKUP_TEST_MODE=1 BACKUP_DOCKER_NET="$NET" BACKUP_TEST_ARCHIVE_PASSWORD=test-archive-pw \
+            SEVENZIP="$SPY" REAL_7Z="$zbin" SPY_LOG="$SPY_LOG" \
             BACKUP_OUT_DIR="$out_dir" "$@" bash scripts/backup-user-data.sh 2>&1) || code=$?
   local archives; archives=$(find "$out_dir" -name '*.7z' | wc -l)
   local good=1
@@ -58,6 +80,10 @@ run_case() {
     [ "$code" != 0 ] && [ "$archives" = 0 ] || good=0
   fi
   grep -qE "$regex" <<<"$log" || good=0
+  if grep -qE ' -p[^ ]| x .*-p( |$)' "$SPY_LOG"; then good=0; echo "    password-like 7-Zip argument:"; sed 's/^/    | /' "$SPY_LOG"; fi
+  if [ -n "${CASE_PW:-}" ] && { grep -qF -- "$CASE_PW" <<<"$log" || grep -qF -- "$CASE_PW" "$SPY_LOG"; }; then
+    good=0; echo "    the password appears in the output or a command line"
+  fi
   if [ "$good" = 1 ]; then
     PASS=$((PASS+1)); echo "PASS: $name  (exit=$code, archives=$archives)"
   else
@@ -65,15 +91,34 @@ run_case() {
   fi
   LAST_LOG=$log; LAST_OUT=$out_dir
 }
+# check <label> <command...>: one PASS/FAIL line for a follow-up assertion on the last case.
+check() { local label=$1; shift; if "$@"; then PASS=$((PASS+1)); echo "PASS: $label"; else FAIL=$((FAIL+1)); echo "FAIL: $label"; fi; }
+# Exactly one `a` and one `x` call, and both received sha256(<password>) on stdin.
+spy_ok() { [ "$(grep -c . "$SPY_LOG")" = 2 ] && grep -q '^a ' "$SPY_LOG" && grep -q '^x ' "$SPY_LOG" \
+           && [ "$(grep -c "stdin_sha=$(sha "$1") " "$SPY_LOG")" = 2 ]; }
+# `a` got a bare -p (reads the password from stdin); `x` got no -p at all (asks on stdin).
+bare_p() { grep -qE '^a .*argv=a -t7z -mhe=on -p ' "$SPY_LOG" && ! grep -qE '^x .* -p' "$SPY_LOG"; }
+no_7z_call() { [ ! -s "$SPY_LOG" ]; }
+no_prod_read() { ! grep -q '^== 1\.' <<<"$LAST_LOG"; }
+archive() { wp "$(ls "$LAST_OUT"/*.7z)"; }
+opens_with() { local d rc=0; d=$(mktemp -d); printf '%s\n' "$1" | "$zbin" x -o"$(wp "$d")" "$(archive)" >/dev/null 2>&1 || rc=$?; rm -rf "$d"; return $rc; }
+not_opens() { ! opens_with "$1"; }
+names_hidden() {
+  local listing; listing=$(printf 'wrong\n' | "$zbin" l "$(archive)" 2>&1 || true)
+  ! grep -q '\.pgc' <<<"$listing" && printf '%s\n' "$1" | "$zbin" l -slt "$(archive)" 2>/dev/null | grep -q '^Method = .*7zAES'
+}
 # Tampering in the restored copy must not fire triggers (that would also change updated_at).
 quiet="set session_replication_role = replica;"
 
 run_case "1. everything identical -> backup OK" ok "BACKUP OK"
+check "1c. test-mode password goes through the same stdin hand-over (bare -p, same password to a and x)" \
+  eval 'spy_ok test-archive-pw && bare_p'
 echo "$LAST_LOG" | grep -E "^(rows|row_md5)=|^restored: |^production: |check: OK|restore list" | sed 's/^/    /'
 # The archive really holds the dump, the TOC and the manifest, and the manifest matches production.
-mkdir "$LAST_OUT/x"; zbin=$(command -v 7z || echo "$HOME/scoop/apps/7zip/current/7z.exe")
-wp() { case "${OSTYPE:-}" in msys*|cygwin*) if [ -d "$1" ]; then (cd "$1" && pwd -W); else printf '%s/%s' "$(cd "$(dirname "$1")" && pwd -W)" "$(basename "$1")"; fi ;; *) printf '%s' "$1" ;; esac; }
-if ls "$LAST_OUT"/*.7z >/dev/null 2>&1    && "$zbin" x -ptest-archive-pw -o"$(wp "$LAST_OUT/x")" "$(wp "$(ls "$LAST_OUT"/*.7z)")" >/dev/null    && [ "$(ls "$LAST_OUT/x" | sed -E 's/gymbuddy-public-[0-9TZ]+//' | sort | tr '\n' ' ')" = ".manifest.txt .pgc .toc.txt " ] \
+mkdir "$LAST_OUT/x"
+if ls "$LAST_OUT"/*.7z >/dev/null 2>&1 \
+   && printf 'test-archive-pw\n' | "$zbin" x -o"$(wp "$LAST_OUT/x")" "$(wp "$(ls "$LAST_OUT"/*.7z)")" >/dev/null \
+   && [ "$(ls "$LAST_OUT/x" | sed -E 's/gymbuddy-public-[0-9TZ]+//' | sort | tr '\n' ' ')" = ".manifest.txt .pgc .toc.txt " ] \
    && grep -q '^rows=3$' "$LAST_OUT"/x/*.manifest.txt && grep -q '^policies=4$' "$LAST_OUT"/x/*.manifest.txt; then
   PASS=$((PASS+1)); echo "PASS: 1b. archive contents (dump, TOC, manifest with rows=3, policies=4)"
 else
@@ -116,6 +161,39 @@ run_case "16. column type changed -> FAIL" fail "^\+column 4 water_data json " \
     alter table public.user_data alter column water_data type json using water_data::json;"
 run_case "17. test hook without test mode is refused" fail "is a test hook" \
   BACKUP_TEST_MODE= BACKUP_TEST_TAMPER_SQL="select 1;"
+
+echo "== archive password: the real prompt path (no BACKUP_TEST_ARCHIVE_PASSWORD), answers piped in"
+PW='Gym Buddy $ecret! #1 & "quotes" '\''single'\'' back\slash `tick` '
+CASE_PW=$PW CASE_STDIN="$URL"$'\n'"$PW"$'\n'"$PW"$'\n' \
+  run_case "18. prompt: one password (+confirmation) with spaces and \$ ! # & \" ' \ \` -> BACKUP OK" ok "BACKUP OK" \
+  BACKUP_TEST_ARCHIVE_PASSWORD=
+check "18b. 7-Zip called exactly twice (a, x), both got the SAME password on stdin" spy_ok "$PW"
+check "18c. 'a' got a bare -p, 'x' none: the password is never on a command line" bare_p
+check "18d. the archive opens with that exact password (spaces, symbols, backslash, trailing space kept)" opens_with "$PW"
+check "18e. the archive does not open with the trailing space trimmed" not_opens "${PW% }"
+check "18f. AES-256 (7zAES) with encrypted file names: nothing listed without the password" names_hidden "$PW"
+CASE_PW=$PW CASE_STDIN="$URL"$'\n'"$PW"$'\n'"$PW"$'\n'"SHOULD-NEVER-BE-READ"$'\n' \
+  run_case "19. asked once: input after the two answers is never consumed by 7-Zip" ok "BACKUP OK" \
+  BACKUP_TEST_ARCHIVE_PASSWORD=
+check "19b. both 7-Zip calls still got the password, not the leftover input" spy_ok "$PW"
+
+CASE_STDIN="$URL"$'\n\n\n' \
+  run_case "20. empty password -> refused" fail "archive password is empty" BACKUP_TEST_ARCHIVE_PASSWORD=
+check "20b. ...before production is read, and no 7-Zip call" eval "no_prod_read && no_7z_call"
+CASE_PW='first-password' CASE_STDIN="$URL"$'\n'"first-password"$'\n'"second-password"$'\n' \
+  run_case "21. confirmation differs -> refused" fail "do not match" BACKUP_TEST_ARCHIVE_PASSWORD=
+check "21b. ...before production is read, and no 7-Zip call" eval "no_prod_read && no_7z_call"
+CASE_STDIN="$URL"$'\n' \
+  run_case "22. no password entered (input ends) -> refused" fail "no archive password entered" BACKUP_TEST_ARCHIVE_PASSWORD=
+CASE_STDIN="$URL"$'\n'"şifre-ğüç"$'\n'"şifre-ğüç"$'\n' \
+  run_case "23. non-ASCII password -> refused (7-Zip reads stdin in the console code page)" fail "printable ASCII only" \
+  BACKUP_TEST_ARCHIVE_PASSWORD=
+check "23b. ...before production is read" no_prod_read
+CASE_PW=$PW CASE_STDIN="$URL"$'\n'"$PW"$'\n'"$PW"$'\n' \
+  run_case "24. wrong password at verification -> FAIL, archive deleted" fail "could not be extracted \(wrong password" \
+  BACKUP_TEST_ARCHIVE_PASSWORD= BACKUP_TEST_VERIFY_PASSWORD=not-the-password
+run_case "25. verification-password hook without test mode is refused" fail "is a test hook" \
+  BACKUP_TEST_MODE= BACKUP_TEST_VERIFY_PASSWORD=x
 
 echo "== summary: passed=$PASS failed=$FAIL"
 [ "$FAIL" = 0 ] && echo "BACKUP TEST: PASS" || { echo "BACKUP TEST: FAIL"; exit 1; }
