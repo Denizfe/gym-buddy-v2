@@ -68,7 +68,7 @@ run_case "1. everything identical -> backup OK" ok "BACKUP OK"
 echo "$LAST_LOG" | grep -E "^(rows|row_md5)=|^restored: |^production: |check: OK|restore list" | sed 's/^/    /'
 # The archive really holds the dump, the TOC and the manifest, and the manifest matches production.
 mkdir "$LAST_OUT/x"; zbin=$(command -v 7z || echo "$HOME/scoop/apps/7zip/current/7z.exe")
-wp() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+wp() { case "${OSTYPE:-}" in msys*|cygwin*) if [ -d "$1" ]; then (cd "$1" && pwd -W); else printf '%s/%s' "$(cd "$(dirname "$1")" && pwd -W)" "$(basename "$1")"; fi ;; *) printf '%s' "$1" ;; esac; }
 if ls "$LAST_OUT"/*.7z >/dev/null 2>&1    && "$zbin" x -ptest-archive-pw -o"$(wp "$LAST_OUT/x")" "$(wp "$(ls "$LAST_OUT"/*.7z)")" >/dev/null    && [ "$(ls "$LAST_OUT/x" | sed -E 's/gymbuddy-public-[0-9TZ]+//' | sort | tr '\n' ' ')" = ".manifest.txt .pgc .toc.txt " ] \
    && grep -q '^rows=3$' "$LAST_OUT"/x/*.manifest.txt && grep -q '^policies=4$' "$LAST_OUT"/x/*.manifest.txt; then
   PASS=$((PASS+1)); echo "PASS: 1b. archive contents (dump, TOC, manifest with rows=3, policies=4)"
