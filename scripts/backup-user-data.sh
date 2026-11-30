@@ -9,8 +9,12 @@
 # * You paste the Session pooler connection string, including the database password,
 #   from Supabase → gym-buddy-ai → Connect → "Session pooler". It is not
 #   stored, not printed and not written to disk.
-# * 7-Zip asks you for an archive password (AES-256, file names encrypted too).
-#   Keep that password in your password manager.
+# * The script asks you ONCE for an archive password (typed twice to confirm,
+#   hidden) before it reads anything from production. It is handed to 7-Zip on
+#   stdin, never as a command-line argument, both for creating the archive and
+#   for extracting it again (AES-256, file names encrypted too). Printable ASCII
+#   only: 7-Zip reads stdin in the console code page, so a non-ASCII password
+#   could later fail in the 7-Zip window. Keep it in your password manager.
 # * Reads production only (pg_dump, SELECTs). Nothing in production is changed.
 # * Prints counts, md5 checksums and schema definitions only, never row contents.
 #
@@ -54,8 +58,8 @@ OUT_DIR="${BACKUP_OUT_DIR:-$HOME/.gymbuddy-backups}"
 
 # Test hooks, honoured only with BACKUP_TEST_MODE=1 (scripts/backup-user-data.test.sh).
 TEST="${BACKUP_TEST_MODE:-}"
-for v in BACKUP_DOCKER_NET BACKUP_TEST_ARCHIVE_PASSWORD BACKUP_TEST_AFTER_DUMP_SQL BACKUP_TEST_PRE_RESTORE_SQL \
-         BACKUP_TEST_TAMPER_SQL BACKUP_TEST_CORRUPT_ARCHIVE; do
+for v in BACKUP_DOCKER_NET BACKUP_TEST_ARCHIVE_PASSWORD BACKUP_TEST_VERIFY_PASSWORD BACKUP_TEST_AFTER_DUMP_SQL \
+         BACKUP_TEST_PRE_RESTORE_SQL BACKUP_TEST_TAMPER_SQL BACKUP_TEST_CORRUPT_ARCHIVE; do
   if [ -n "${!v:-}" ] && [ -z "$TEST" ]; then fail "$v is a test hook and needs BACKUP_TEST_MODE=1"; fi
 done
 
@@ -64,7 +68,36 @@ if [ -z "$TEST" ]; then
   case "$PGURL" in *"$REF"*) ;; *) fail "the connection string is not for project $REF" ;; esac
 fi
 NET=(); [ -n "${BACKUP_DOCKER_NET:-}" ] && NET=(--network "$BACKUP_DOCKER_NET")
-ZPASS=(-p); [ -n "$TEST" ] && ZPASS=(-p"$BACKUP_TEST_ARCHIVE_PASSWORD")
+
+# Archive password: asked once (plus a confirmation) before production is read,
+# so a typo cannot cost a dump. IFS= keeps leading and trailing spaces. The test
+# suite either pipes its answers into these same prompts or, with
+# BACKUP_TEST_ARCHIVE_PASSWORD, skips only the prompt; both then use the same
+# stdin hand-over to 7-Zip (seven_create / seven_extract below).
+if [ -n "$TEST" ] && [ -n "${BACKUP_TEST_ARCHIVE_PASSWORD:-}" ]; then
+  ARCHIVE_PASSWORD=$BACKUP_TEST_ARCHIVE_PASSWORD
+else
+  IFS= read -rsp "Archive password (input hidden): " ARCHIVE_PASSWORD || fail "no archive password entered"; echo >&2
+  IFS= read -rsp "Repeat the archive password: " pw_confirm || fail "no archive password confirmation entered"; echo >&2
+  if [ "$ARCHIVE_PASSWORD" != "$pw_confirm" ]; then
+    unset ARCHIVE_PASSWORD pw_confirm; fail "the two archive passwords do not match. Nothing was read or saved."
+  fi
+  unset pw_confirm
+fi
+[ -n "$ARCHIVE_PASSWORD" ] || fail "the archive password is empty. Nothing was read or saved."
+if printf '%s' "$ARCHIVE_PASSWORD" | LC_ALL=C grep -q '[^ -~]'; then
+  unset ARCHIVE_PASSWORD
+  fail "use printable ASCII only in the archive password (letters, digits, spaces, symbols). Nothing was read or saved."
+fi
+VERIFY_PASSWORD=$ARCHIVE_PASSWORD
+[ -n "${BACKUP_TEST_VERIFY_PASSWORD:-}" ] && VERIFY_PASSWORD=$BACKUP_TEST_VERIFY_PASSWORD
+
+# The password reaches 7-Zip only on stdin. printf is a shell builtin, so the
+# password is in no process's command line. `a -p` reads one line from stdin;
+# `x` without -p asks for an encrypted archive's password on stdin
+# (`x -p` would mean "empty password" and not ask at all).
+seven_create()  { printf '%s\n' "$ARCHIVE_PASSWORD" | "$SEVENZIP" a -t7z -mhe=on -p "$@"; }
+seven_extract() { printf '%s\n' "$VERIFY_PASSWORD"  | "$SEVENZIP" x "$@"; }
 
 mkdir -p "$OUT_DIR"
 if command -v icacls >/dev/null 2>&1; then
@@ -159,7 +192,7 @@ cp "$WORK/toc.txt" "$WORK/$NAME.toc.txt"
 cat "$WORK/src-data.txt" "$WORK/src-schema.txt" > "$WORK/$NAME.manifest.txt"
 FILES=("$NAME.pgc" "$NAME.toc.txt" "$NAME.manifest.txt")
 ARCHIVE="$OUT_DIR/$NAME.7z"
-( cd "$WORK" && "$SEVENZIP" a -t7z -mhe=on "${ZPASS[@]}" "$(winpath "$ARCHIVE")" "${FILES[@]}" >/dev/null ) \
+( cd "$WORK" && seven_create "$(winpath "$ARCHIVE")" "${FILES[@]}" >/dev/null ) \
   || { rm -f "$ARCHIVE"; fail "7-Zip could not create the archive"; }
 if [ -n "${BACKUP_TEST_CORRUPT_ARCHIVE:-}" ]; then
   size=$(wc -c < "$ARCHIVE")
@@ -168,12 +201,13 @@ fi
 
 echo "== 7. verify the archive (extract again and compare every file)"
 mkdir "$WORK/verify"
-if ! "$SEVENZIP" x "${ZPASS[@]}" -o"$(winpath "$WORK/verify")" "$(winpath "$ARCHIVE")" >/dev/null; then
-  rm -f "$ARCHIVE"; fail "the encrypted archive could not be extracted (wrong password or damaged). It was deleted."
+if ! seven_extract -o"$(winpath "$WORK/verify")" "$(winpath "$ARCHIVE")" >/dev/null; then
+  unset ARCHIVE_PASSWORD VERIFY_PASSWORD; rm -f "$ARCHIVE"; fail "the encrypted archive could not be extracted (wrong password or damaged). It was deleted."
 fi
 for f in "${FILES[@]}"; do
   cmp -s "$WORK/$f" "$WORK/verify/$f" || { rm -f "$ARCHIVE"; fail "$f differs after extraction. The archive was deleted."; }
 done
+unset ARCHIVE_PASSWORD VERIFY_PASSWORD
 echo "archive check: OK (extracted, ${#FILES[@]} files byte-identical)"
 sha256sum "$ARCHIVE"
 echo "BACKUP OK: $ARCHIVE (plaintext dump removed). Copy it to your encrypted USB too."

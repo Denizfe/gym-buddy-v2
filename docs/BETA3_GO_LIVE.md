@@ -25,7 +25,13 @@ bash scripts/backup-user-data.sh
 ```
 
 * Paste the **Session pooler** connection string from Dashboard → Connect. It is read hidden and never stored.
-* 7-Zip asks you for an archive password. Put it in your password manager.
+* Then the script asks **once** for an archive password, and a second time to confirm it. Both inputs are hidden.
+  * It asks before it reads anything from production.
+  * Use printable ASCII only: letters, digits, spaces and symbols are fine; `ç ğ ı ö ş ü` are refused.
+  * Put the password in your password manager.
+  * The script hands it to 7-Zip on stdin, for both creating and re-extracting the archive. 7-Zip itself does
+    not ask again.
+  * An empty password, or two entries that differ, stops the script before production is touched.
 * The script:
   1. reads a checksum of production before the dump, runs `pg_dump --schema=public` (rows, constraints, indexes,
      RLS policies, grants, triggers, functions), and reads the checksum again. If production changed during
