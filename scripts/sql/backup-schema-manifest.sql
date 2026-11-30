@@ -7,6 +7,14 @@
 -- owner are therefore printed as OWNER; every other role is printed by name.
 -- Ordering uses the "C" collation so it does not depend on the server locale.
 
+-- Deparsed definitions (pg_get_constraintdef, policy expressions, trigger and
+-- index definitions) leave out the schema of any name on the search_path. The
+-- production role (postgres) and supabase_admin in the restore container have
+-- different search paths (auth is only on the latter), so pin it: with an empty
+-- search_path every name is printed fully qualified (auth.uid(), auth.users,
+-- public.set_updated_at()) on both sides.
+set search_path = '';
+
 -- Columns and types, in table order
 select 'column ' || row_number() over (order by a.attnum) || ' ' || a.attname || ' '
        || pg_catalog.format_type(a.atttypid, a.atttypmod)
