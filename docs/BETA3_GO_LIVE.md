@@ -3,18 +3,20 @@
 Production project: **gym-buddy-ai, ref `ksxjmzesbwaijiocwbwx`** (region ap-northeast-1, PostgreSQL 17.11).
 Every step that changes production is marked **[OWNER]** and needs your explicit go.
 
-## Status (2026-11-30)
+## Status (2026-12-01)
 
 | # | Gate | Status | Evidence |
 |---|---|---|---|
+| 0 | Verified backup | DONE | `gymbuddy-public-20261201T121214Z.7z`, `BACKUP OK`, sha256 `502b0b90…60853ed`; owner copied it to the encrypted USB. Taken **after** the migration (see gate 2) |
 | 1 | PR #8 and PR #7 merged (in that order) | DONE | main `50ed640`; PR #9 merged `a5a068e` |
-| 2 | Migration applied in production | NOT YET | live catalog: only `user_data_set_updated_at`; history: only `20261101143638` |
-| 3 | Trigger active and verified | NOT YET | after step C |
-| 4 | RLS checks | DONE locally / pending in production | 43 SQL tests + 14 Supabase Auth/PostgREST checks, local stack |
-| 5 | PostgREST check in production | NOT YET | step D (needs two QA accounts) |
+| 2 | Migration applied in production | DONE (out of order) | applied 2026-11-30 before any backup, not through the SQL Editor; history has `20261101143638` and `20261130120000` (`created_by` empty, i.e. not a dashboard user), so **skip `migration repair`**. GitHub integration "Deploy to production" is off (owner, 2026-12-01) |
+| 3 | Trigger active and verified | DONE | read-only, 2026-12-01: both triggers enabled (`O`) with the expected definitions; `user_data_preserve_workout_sessions` SECURITY INVOKER, `search_path=""`, no anon/PUBLIC execute; both function definitions md5-identical to the repository migration applied in a local container; 4 policies (`authenticated`, owner-only); RLS on; 2 rows, 2 in `{v1, v2}` shape, 0 with `v2_deleted` |
+| 4 | RLS checks | DONE locally; production catalog matches / live check pending (gate 5) | 43 SQL tests + 14 Supabase Auth/PostgREST checks, local stack |
+| 5 | PostgREST check in production | NOT YET | step D: no `gbqa` accounts exist yet (owner creates them) |
 | 6 | Logged-in Android test | DONE on emulator against a **local** stack; production pending | 13/13, see below |
-| 7 | Auth URL configuration | NOT VERIFIED | the dashboard is not readable from here |
-| 8 | Signing key backed up twice | NOT VERIFIED | owner action (docs/OWNER_ACTIONS.md §2) |
+| 7 | Auth URL configuration | DONE | dashboard, 2026-12-01: Site URL `https://github.com/denizefekaracakaya/gym-buddy-v2/releases`; Redirect URLs: exactly `io.github.denizefekaracakaya.gymbuddy://auth-callback` |
+| 7b | Anonymous sign-ins | **OPEN: turn off** | dashboard shows *Allow anonymous sign-ins* **on**. The app never uses them (0 anonymous users), but an anonymous session has role `authenticated`, so anyone with the public key could mint unlimited users that pass `ai-proxy` (200 AI calls/day each) and each own a 1 MB row. Security Advisor warns too (lint 0012) |
+| 8 | Signing key backed up twice | NOT VERIFIED | owner action (docs/OWNER_ACTIONS.md §2); the local keystore and `CREDENTIALS.txt` are still in `%USERPROFILE%\.gymbuddy-signing` |
 | 9 | APK/AAB signed with the permanent key | DONE locally | apksigner: v2, SHA-256 `9c193a81…cb07d4` |
 | 10 | GitHub release workflow | NOT RUN | runs on the `v0.1.0-beta.3` tag |
 
@@ -70,6 +72,8 @@ bash scripts/backup-user-data.sh
 
 ## B. Migration history
 
+> **2026-12-01:** production history already has `20261130120000`. Do **not** run `migration repair`.
+
 * Production history has one row: `20261101143638 harden_user_data`. Its stored SQL matches the repository
   file without its comments, which was checked statement by statement.
 * The repository file has been renamed to `20261101143638_harden_user_data.sql`, so local and remote history
@@ -87,6 +91,8 @@ bash scripts/backup-user-data.sh
 * Do **not** run `supabase db push` before `migration list` shows the two columns identical.
 
 ## C. Apply the migration [OWNER]
+
+> **Done on 2026-11-30, out of order (before any backup).** Skip steps 1–3 and 5. The step 4 checks were run read-only on 2026-12-01 and all passed (gate 3). Keep step 6 as the rollback path.
 
 1. Dashboard → check that the URL contains `ksxjmzesbwaijiocwbwx` and the name is gym-buddy-ai → **SQL Editor**.
 2. Pre-check (read-only). Expect `0` and `20261101143638`:
