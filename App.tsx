@@ -247,10 +247,16 @@ const App: React.FC = () => {
     }, [currentUser, hasLoadedFromDb, mergeIntoState]);
 
     // ---------- app lifecycle, back button, network ----------
-    // Upload changes made while offline as soon as the connection is back.
+    // Upload changes made while offline as soon as the connection is back. If the
+    // cloud row could not be read at login (Today panel shows the offline notice),
+    // run the same reload as "Tekrar dene", so the notice clears by itself.
+    const dataStatusRef = useRef(dataStatus);
+    dataStatusRef.current = dataStatus;
     useEffect(() => {
-        if (online && currentUser && hasLoadedFromDb) flushPending(currentUser).catch(() => undefined);
-    }, [online, currentUser, hasLoadedFromDb]);
+        if (!online || !currentUser || !hasLoadedFromDb) return;
+        if (dataStatusRef.current === 'offline') retryCloudLoad().catch(() => undefined);
+        else flushPending(currentUser).catch(() => undefined);
+    }, [online, currentUser, hasLoadedFromDb, retryCloudLoad]);
 
     const flushRef = useRef(flushSave);
     flushRef.current = flushSave;
