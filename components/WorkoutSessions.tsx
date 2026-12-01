@@ -139,7 +139,7 @@ export const RecentSessions: React.FC<{ sessions: WorkoutSession[]; limit?: numb
                 Son antrenmanlar
             </h3>
             <p className="mt-1 text-[11px] text-slate-500">
-                Eski uygulama sürümleri (beta.1–beta.3) bu listeyi buluttan silebilir. Bu hesabı kullandığınız tüm cihazları güncelleyin.
+                Bu hesabı kullandığınız tüm cihazları bu sürüme güncelleyin. Eski sürümler (beta.1, beta.2) bu listeyi göstermez.
             </p>
             {list.length === 0 ? (
                 <p className="mt-2 text-sm text-slate-400">Henüz tamamlanmış antrenman yok. Bir kas grubunda "Antrenmanı Bitir"e dokunduğunuzda burada görünür.</p>
