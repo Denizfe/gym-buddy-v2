@@ -285,6 +285,14 @@ describe('workoutPlan muscle groups', () => {
         expect(sentPrompt()).toContain('Hedef Kas Grubu: "Bacak"');
     });
 
+    it('a broken plan reply (prose, empty list) is an error, not an empty plan', async () => {
+        for (const text of ['Üzgünüm, plan oluşturamadım.', '[]', '{"exercises": [{"description": "no name"}]}']) {
+            fetchMock.mockResolvedValueOnce(geminiReply(text));
+            const res = await handle(req(plan({ muscleGroups: ['Göğüs', 'Omuz'] })), env, { ...deps, limiter: new RateLimiter(100, 1000) });
+            expect(res.status, text).toBeGreaterThanOrEqual(400);
+        }
+    });
+
     it('rejects empty, unknown or malformed group lists without calling Gemini', async () => {
         for (const muscleGroups of [[], ['Ön Kol'], 'Göğüs', [1], Array(10).fill('Göğüs')]) {
             const res = await handle(req(plan({ muscleGroups })), env, { ...deps, limiter: new RateLimiter(100, 1000) });

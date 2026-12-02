@@ -74,3 +74,24 @@ export function volumeWarning(groups: readonly string[], duration: string): stri
     if (n <= max) return null;
     return `${duration} için ${n} kas grubu yoğun olabilir. Her bölgeye az hareket düşer; süreyi uzatmayı veya grupları farklı günlere bölmeyi düşünün.`;
 }
+
+/**
+ * Removes exercises the AI tagged with a known group the user did not select
+ * (multi-group plans only). Untagged or unknown tags are kept: the model only
+ * tags multi-group plans, and an unknown tag is not evidence of a wrong group.
+ */
+export function dropUnselectedGroups<T extends { muscleGroup?: string }>(
+    groups: readonly string[],
+    exercises: readonly T[],
+): { kept: T[]; dropped: T[] } {
+    const wanted = normalizeMuscleGroups(groups);
+    if (wanted.length <= 1) return { kept: [...exercises], dropped: [] };
+    const kept: T[] = [];
+    const dropped: T[] = [];
+    for (const ex of exercises) {
+        const tag = ex.muscleGroup;
+        if (tag && order(tag) >= 0 && !wanted.includes(tag)) dropped.push(ex);
+        else kept.push(ex);
+    }
+    return { kept, dropped };
+}
