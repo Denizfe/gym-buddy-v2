@@ -1,8 +1,24 @@
 # Recipes and personalised protein suggestions: product and technical plan
 
-Status: **plan only**. Nothing in this document is implemented, wired into the
-app menu, or connected to production. Every phase below needs an owner
-decision before it starts. Written 2026-12-02 against `main` `89e842c`.
+Status (2026-12-02, branch `feat/recipe-discovery`): **phases 1 and 2 are
+implemented as the Recipes MVP** (read-only catalogue, screens, navigation).
+Phases 3–6 are still plan only and need owner approval. Supersedes the first
+version of this plan, written against `main` `89e842c`.
+
+**Decision log**
+- 2026-12-02: "Tarifler" is one of five primary destinations, not an item in
+  the "Daha" sheet (owner: "Daha" is not descriptive; features must be in
+  view). Phone bottom bar: Egzersiz · Tarifler · Notlar · Su · AI Buddy ·
+  Daha. Desktop/tablet: "Tarifler" is the second item of the top navigation
+  bar (the app has no sidebar). Home screen: "Protein Tariflerini Keşfet" card.
+- 2026-12-02: 40 original recipes written by the development agent; USDA
+  FoodData Central (CC0) as the only nutrient source until TürKomp licensing
+  is settled; no "Sana uygun" section until preferences exist.
+- Preferences (phase 3) will start **on the device only**; nothing goes to
+  Supabase without explicit consent.
+
+Related documents: `RECIPE_DATA_SOURCES.md`, `RECIPE_NUTRITION_METHODOLOGY.md`,
+`RECIPE_ALLERGEN_RULES.md` (contains the list of all 40 recipes).
 
 ## 1. Goal
 
@@ -28,7 +44,7 @@ low-calorie plans.
 | Target weight | **Not stored anywhere** | Needed only for display/goal direction |
 | Diet type, allergies, disliked ingredients, meal preferences | **Not stored** | New, optional fields |
 | Meal analysis (photo/text) | `ai-proxy` tasks `mealImage`, `mealText` (AI estimates, labelled as estimates) | Pattern for AI usage, not a data source |
-| AI proxy | Edge Function `ai-proxy` v9, Gemini key server-side, per-user rate limit | Can host a future `recipeTweak` task |
+| AI proxy | Edge Function `ai-proxy` v10, Gemini key server-side, per-user rate limit | Can host a future `recipeTweak` task |
 
 ## 3. Nutrition rules the feature must follow
 
@@ -58,29 +74,32 @@ low-calorie plans.
 | S6 | Logged-out | Browse | Read-only catalogue, no personal score, no favourites |
 | S7 | Offline | Open a favourite | Favourite and its numbers available from local copy |
 
-## 5. Screens and flows (design only)
+## 5. Screens and flows
 
-No navigation change is made now. Placement is a later menu decision; options:
-(a) a "Tarifler" card under the existing "Daha" (more) menu, (b) a tab inside
-the calorie calculator, (c) a shortcut on the Today panel. Recommendation: (a)
-for the first release because it does not change the bottom navigation.
+Implemented (MVP): A, B. Not yet: C, D, E.
 
-**A. Recipes home** — search field; meal-type chips (Kahvaltı, Öğle, Akşam,
-Ara öğün, Hızlı); "Sana uygun" row (only when the profile allows a personal
-score); "En çok protein" row. Each card: photo, name, time, protein g/serving,
-kcal/serving, "doğrulanmış" or "tahmini" badge.
+Navigation: see the decision log above. The Android back button closes an
+open recipe first, then returns to the previous tab.
 
-**B. Recipe detail** — photo, servings stepper (scales quantities and macros),
-ingredient list with amounts, steps, per-serving kcal/protein/carbs/fat/fibre,
-allergen and diet tags, data source line ("Besin değerleri: TürKomp + USDA,
-malzeme miktarlarından hesaplandı"), favourite button.
+**A. Recipes home (done)** — title and subtitle; search over name, ingredient
+and meal; single-select meal chips (Kahvaltı, Öğle, Akşam, Ara öğün, Hızlı ≤ 15
+dk; tap again to clear); "En çok protein" row; "Öne çıkan tarifler" grid; empty
+state with "Aramayı temizle". Each card: cover art, name, protein g/serving,
+kcal/serving, time, "Kaynak verilerle hesaplandı"/"Tahmini" badge. "Sana
+uygun" is added only with real personalisation (phase 3+).
+
+**B. Recipe detail (done)** — cover art, name, description, prep/cook/total
+time, diet and protein tags, per-serving kcal/protein/carbs/fat/fibre, totals
+for the chosen servings, reasons when "Tahmini", USDA source line, servings
+stepper 1–12 (scales grams, counts and totals), ingredients with grams, steps,
+tips, allergen block. Read-only: no favourite, edit or meal-plan buttons yet.
 
 **C. Preferences (one short form, all optional)** — diet type (none,
 vegetarian, vegan, pescatarian), allergens (fixed list, see §8), disliked
 ingredients (from the ingredient list, not free text), meals per day, target
 weight. Explicit consent line before saving; "delete my preferences" button.
 
-**D. Favourites** — save/remove; list per user; works offline.
+**D. Favourites (phase 3)** — save/remove; stored on the device first; works offline.
 
 **E. Meal plan (later phase)** — breakfast/lunch/dinner/snack slots for a day,
 sum of kcal/protein vs. target; no automatic generation in the first version.
@@ -88,6 +107,8 @@ sum of kcal/protein vs. target; no automatic generation in the first version.
 ## 6. Data model
 
 ### Recipe (catalogue, same for everyone)
+
+> Implemented shape: `lib/recipes/types.ts`. Differences from the sketch below: nutrition is **not stored** in the recipe (it is computed from the snapshot), allergens and diet tags are derived, status values are `calculated`/`estimated`, and images are code-drawn until photos are licensed.
 
 ```ts
 interface Recipe {
@@ -119,9 +140,11 @@ interface Recipe {
 
 ### Per-user data
 
-Stored in the existing `user_data` row (`profile`, `logs`, `water_data` are
-the only JSONB columns), owner-only RLS, **no migration**: the new fields go
-inside the `profile` object.
+**Phase 3 starts on the device only** (local storage), with a note that
+uninstalling the app deletes them. Cloud sync is a separate, opt-in step with
+its own security review. If and when it is approved, the fields would go into
+the existing `user_data` row (`profile`, `logs`, `water_data` are the only
+JSONB columns), owner-only RLS, **no migration**: inside the `profile` object.
 
 ```jsonc
 "profile": {
@@ -144,14 +167,15 @@ older-shape save keeps `nutritionPrefs`.
   `per serving = Σ(ingredient grams × food per-100 g values / 100) / servings`.
   This is a pure function in `lib/` with unit tests (rounding: kcal to 1,
   grams to 0.1).
-- Food data: **TürKomp** (Turkish national food composition database) for
-  Turkish foods, **USDA FoodData Central** (public domain) as fallback. Both
-  are free; TürKomp licence terms must be checked before shipping its numbers.
-- `status: 'verified'` only when every non-optional ingredient maps to a food
-  record; otherwise `'estimated'` with a visible badge.
+- Food data: **USDA FoodData Central SR Legacy (CC0)**, bundled snapshot.
+  **TürKomp is not used**: commercial use may need a paid licence; written
+  permission is required first (see `RECIPE_DATA_SOURCES.md`).
+- `status: 'calculated'` ("Kaynak verilerle hesaplandı") only when every
+  ingredient maps exactly to a complete USDA record; otherwise `'estimated'`
+  ("Tahmini") with the reasons shown. "Doğrulanmış" is not used.
 - Cooking losses are ignored in v1 and stated in the source line.
-- Numbers are recomputed by a script at build time (catalogue is versioned);
-  the app never recomputes from network data.
+- Numbers are computed on the device from the bundled snapshot (pure
+  function, cheap); the app never fetches nutrient data.
 
 ## 8. Allergen safety
 
@@ -246,19 +270,21 @@ changed.
 
 ## 14. Phases
 
-| Phase | Scope | Production impact | Needs approval |
-|---|---|---|---|
-| 0 | This document; owner picks menu placement | none | — |
-| 1 | `lib/nutritionCalc.ts`, `lib/allergens.ts`, food table subset, 40–60 recipes JSON, CI lint; no UI | none | catalogue sources/licence |
-| 2 | Recipes home + detail screens behind a hidden entry, read-only, no personalisation | app release | menu placement |
-| 3 | Preferences, favourites, personal score; storage in `profile` (§6) | new keys inside `user_data.profile`, no migration | yes (personal data form) |
-| 4 | Meal plan view (manual slots, totals) | app release | yes |
-| 5 | Optional AI text help (`recipeTweak` task) | Edge Function deploy | **yes** |
-| 6 | Catalogue to Supabase tables if needed | migration + RLS | **yes** |
+| Phase | Scope | Status | Production impact | Needs approval |
+|---|---|---|---|---|
+| 0 | This document | done | none | — |
+| 1 | Data foundation: 40 recipes, food table, USDA snapshot, nutrition engine, allergen engine, search/sort, validation, tests, docs | **done** (PR from `feat/recipe-discovery`) | none | — |
+| 2 | Recipes tab (phone + desktop), home discovery card, list, search, filters, detail, servings | **done** (same PR) | app release (beta.5 candidate) | merge + release |
+| 3 | Preferences (diet, allergens, dislikes, meals/day) and favourites, **on the device only** | plan | app release | yes |
+| 4 | Personal suggestions from current weight, target weight, activity, protein target, the user's own diet list | plan | app release | yes |
+| 5 | Daily meal plan, substitutions, optional AI text help (`recipeTweak`) | plan | Edge Function deploy | **yes** |
+| 6 | Catalogue in Supabase tables, opt-in cloud sync of preferences | plan | migration + RLS | **yes** |
 
 ## 15. Open decisions for the owner
 
-1. Menu placement for recipes (§5).
-2. Whether allergy/diet preferences should sync to the cloud at all or stay on the device (§6, §12).
-3. Recipe content source: own recipes vs. licensed set; TürKomp licence check.
+1. Real recipe photos: own photography or licensed images (until then: code-drawn cover art).
+2. TürKomp: request written permission / licence, or stay with USDA.
+3. Phase 3 scope and whether preferences ever sync to the cloud (§6, §12).
 4. Whether a later AI helper is wanted at all (§10).
+5. The other "Daha" items (Kalori, Vücut Yağı, Yemek Analizi, Profil) are
+   unchanged; renaming or regrouping them is a separate menu task.
