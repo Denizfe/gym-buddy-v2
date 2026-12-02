@@ -87,14 +87,15 @@ export const getErrorMessage = (error: unknown): string => {
 
 // ---------- tasks ----------
 
+/** One workout day for one or more muscle groups (see lib/muscleGroups). */
 export const generateWorkoutPlan = async (
-    muscleGroup: string,
+    muscleGroups: string[],
     equipment: string,
     frequency: string,
     duration: string,
 ): Promise<Exercise[]> => {
     const { exercises } = await callAi<{ exercises: Exercise[] }>('workoutPlan', {
-        muscleGroup,
+        muscleGroups,
         equipment,
         frequency,
         duration,

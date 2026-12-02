@@ -66,20 +66,35 @@ export interface PlannedExercise {
     description: string;
     keyPoints: string[];
     imagePromptEn: string;
+    /** Muscle group the model assigned (multi-group plans). Checked against the selection by the app. */
+    muscleGroup?: string;
 }
 
 export function toPlannedExercises(raw: unknown): PlannedExercise[] {
     const list = Array.isArray(raw) ? raw : isObj(raw) && Array.isArray(raw.exercises) ? raw.exercises : null;
     if (!list) throw new AiParseError('Antrenman planı yanıtı geçersiz.');
+    const seen = new Set<string>();
     const out = list
         .filter(isObj)
-        .map((ex) => ({
-            name: str(ex.name, 120),
-            description: str(ex.description, 1500),
-            keyPoints: Array.isArray(ex.keyPoints) ? ex.keyPoints.map((p) => str(p, 300)).filter(Boolean).slice(0, 6) : [],
-            imagePromptEn: str(ex.imagePromptEn, 500),
-        }))
-        .filter((ex) => ex.name)
+        .map((ex) => {
+            const item: PlannedExercise = {
+                name: str(ex.name, 120),
+                description: str(ex.description, 1500),
+                keyPoints: Array.isArray(ex.keyPoints) ? ex.keyPoints.map((p) => str(p, 300)).filter(Boolean).slice(0, 6) : [],
+                imagePromptEn: str(ex.imagePromptEn, 500),
+            };
+            const group = str(ex.muscleGroup, 40);
+            if (group) item.muscleGroup = group;
+            return item;
+        })
+        .filter((ex) => {
+            // The same exercise twice in one plan is a model slip, not a choice.
+            // Case-insensitive in both English and Turkish spellings (I/ı/İ/i).
+            const key = ex.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ı/g, 'i');
+            if (!ex.name || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        })
         .slice(0, 12);
     if (out.length === 0) throw new AiParseError('Antrenman planı oluşturulamadı.');
     return out;

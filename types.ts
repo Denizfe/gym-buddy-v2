@@ -29,6 +29,8 @@ export interface Exercise {
   imagePromptEn?: string;
   /** data: URL of the generated illustration, when available. */
   imageUrl?: string;
+  /** Muscle group the exercise targets in a multi-group plan (AI-assigned). */
+  muscleGroup?: string;
 }
 
 export interface CalorieFormData {

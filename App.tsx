@@ -26,6 +26,7 @@ import {
     OfflineIcon,
 } from './constants';
 import { parseWorkoutFromText } from './services/geminiService';
+import { addPlanToNotebook } from './lib/planNotebook';
 import { auth } from './services/supabase';
 import { emptyUserData, type LoadSource, type UserData } from './services/userData';
 import { loadUserData, saveUserData, flushPending } from './services/userSync';
@@ -64,6 +65,8 @@ const App: React.FC = () => {
     const [authNotice, setAuthNotice] = useState<string | null>(null);
     const [dataStatus, setDataStatus] = useState<TodayDataStatus>('ok');
     const [focusAddExercise, setFocusAddExercise] = useState(false);
+    /** Notebook tab to open after saving a plan (e.g. "Göğüs + Omuz + Triceps"). */
+    const [notebookCategory, setNotebookCategory] = useState<string | null>(null);
 
     const [userProfile, setUserProfile] = useState<UserProfile>(() => emptyUserData().profile);
     const [logs, setLogs] = useState<Record<string, LoggedExercise[]>>({});
@@ -79,6 +82,7 @@ const App: React.FC = () => {
         });
         setMoreOpen(false);
         setFocusAddExercise(false);
+        setNotebookCategory(null);
         window.scrollTo({ top: 0 });
     }, []);
 
@@ -374,19 +378,9 @@ const App: React.FC = () => {
 
     const handleSavePlanFromPlanner = useCallback(
         (exercisesToSave: Exercise[], category: string) => {
-            setLogs((prevLogs) => {
-                const categoryLogs = prevLogs[category] || [];
-                const existingNames = new Set(categoryLogs.map((ex) => ex.name));
-                const newExercises: LoggedExercise[] = exercisesToSave
-                    .filter((ex) => !existingNames.has(ex.name))
-                    .map((ex) => ({
-                        id: Date.now().toString() + Math.random(),
-                        name: ex.name,
-                        sets: [{ weight: '', reps: '' }],
-                    }));
-                return newExercises.length ? { ...prevLogs, [category]: [...categoryLogs, ...newExercises] } : prevLogs;
-            });
+            setLogs((prevLogs) => addPlanToNotebook(prevLogs, exercisesToSave, category));
             setActiveTab(NavigationTab.WORKOUT_LOG);
+            setNotebookCategory(category);
         },
         [setActiveTab],
     );
@@ -436,6 +430,7 @@ const App: React.FC = () => {
                         userProfile={userProfile}
                         setUserProfile={setUserProfile}
                         focusAddExercise={focusAddExercise}
+                        initialCategory={notebookCategory ?? undefined}
                         sessions={sessions}
                         canFinish={isLoggedIn && hasLoadedFromDb}
                         onFinishWorkout={finishWorkout}

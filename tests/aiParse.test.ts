@@ -48,6 +48,18 @@ describe('toNutritionInfo', () => {
 });
 
 describe('toPlannedExercises', () => {
+    it('keeps the model-assigned muscle group and drops repeated exercises', () => {
+        const out = toPlannedExercises([
+            { name: 'Dips', description: 'd', keyPoints: [], imagePromptEn: '', muscleGroup: 'Triceps' },
+            { name: 'DIPS', description: 'again', keyPoints: [], imagePromptEn: '' },
+            { name: 'Plank', description: 'd', keyPoints: [], imagePromptEn: '', muscleGroup: 42 },
+        ]);
+        expect(out).toEqual([
+            { name: 'Dips', description: 'd', keyPoints: [], imagePromptEn: '', muscleGroup: 'Triceps' },
+            { name: 'Plank', description: 'd', keyPoints: [], imagePromptEn: '' },
+        ]);
+    });
+
     it('accepts an array or {exercises: [...]}', () => {
         const raw = [{ name: 'Squat (Çömelme)', description: 'd', keyPoints: ['a', 2, 'b'], imagePromptEn: 'p' }, { foo: 1 }];
         expect(toPlannedExercises(raw)).toEqual([{ name: 'Squat (Çömelme)', description: 'd', keyPoints: ['a', 'b'], imagePromptEn: 'p' }]);
