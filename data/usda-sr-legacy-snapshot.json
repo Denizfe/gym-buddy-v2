@@ -1,0 +1,849 @@
+{
+ "source": "USDA FoodData Central, SR Legacy",
+ "license": "CC0 1.0 Universal (public domain dedication)",
+ "citation": "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, 2019. fdc.nal.usda.gov",
+ "dataset": "SR Legacy (April 2018 release, published in FDC 2019-04-01)",
+ "retrieved": "2026-12-02",
+ "retrievedVia": "FDC API v1 (/v1/foods, /v1/foods/search), abridged format",
+ "nutrientNumbers": {
+  "kcal": "208 Energy (KCAL)",
+  "protein": "203 Protein (G)",
+  "carbs": "205 Carbohydrate, by difference (G)",
+  "fat": "204 Total lipid (fat) (G)",
+  "fiber": "291 Fiber, total dietary (G)"
+ },
+ "foods": [
+  {
+   "fdcId": 167747,
+   "description": "Lemon juice, raw",
+   "ndbNumber": "9152",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 22.0,
+    "protein": 0.35,
+    "carbs": 6.9,
+    "fat": 0.24,
+    "fiber": 0.3
+   }
+  },
+  {
+   "fdcId": 167762,
+   "description": "Strawberries, raw",
+   "ndbNumber": "9316",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 32.0,
+    "protein": 0.67,
+    "carbs": 7.68,
+    "fat": 0.3,
+    "fiber": 2.0
+   }
+  },
+  {
+   "fdcId": 168409,
+   "description": "Cucumber, with peel, raw",
+   "ndbNumber": "11205",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 15.0,
+    "protein": 0.65,
+    "carbs": 3.63,
+    "fat": 0.11,
+    "fiber": 0.5
+   }
+  },
+  {
+   "fdcId": 168462,
+   "description": "Spinach, raw",
+   "ndbNumber": "11457",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 23.0,
+    "protein": 2.86,
+    "carbs": 3.63,
+    "fat": 0.39,
+    "fiber": 2.2
+   }
+  },
+  {
+   "fdcId": 168604,
+   "description": "Seeds, sesame butter, tahini, type of kernels unspecified",
+   "ndbNumber": "12698",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 592,
+    "protein": 17.4,
+    "carbs": 21.5,
+    "fat": 53.0,
+    "fiber": 4.7
+   }
+  },
+  {
+   "fdcId": 169228,
+   "description": "Eggplant, raw",
+   "ndbNumber": "11209",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 25.0,
+    "protein": 0.98,
+    "carbs": 5.88,
+    "fat": 0.18,
+    "fiber": 3.0
+   }
+  },
+  {
+   "fdcId": 169230,
+   "description": "Garlic, raw",
+   "ndbNumber": "11215",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 149,
+    "protein": 6.36,
+    "carbs": 33.1,
+    "fat": 0.5,
+    "fiber": 2.1
+   }
+  },
+  {
+   "fdcId": 169247,
+   "description": "Lettuce, cos or romaine, raw",
+   "ndbNumber": "11251",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 17.0,
+    "protein": 1.23,
+    "carbs": 3.29,
+    "fat": 0.3,
+    "fiber": 2.1
+   }
+  },
+  {
+   "fdcId": 169251,
+   "description": "Mushrooms, white, raw",
+   "ndbNumber": "11260",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 22.0,
+    "protein": 3.09,
+    "carbs": 3.26,
+    "fat": 0.34,
+    "fiber": 1.0
+   }
+  },
+  {
+   "fdcId": 169291,
+   "description": "Squash, summer, zucchini, includes skin, raw",
+   "ndbNumber": "11477",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 17.0,
+    "protein": 1.21,
+    "carbs": 3.11,
+    "fat": 0.32,
+    "fiber": 1.0
+   }
+  },
+  {
+   "fdcId": 169640,
+   "description": "Honey",
+   "ndbNumber": "19296",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 304,
+    "protein": 0.3,
+    "carbs": 82.4,
+    "fat": 0.0,
+    "fiber": 0.2
+   }
+  },
+  {
+   "fdcId": 169736,
+   "description": "Pasta, dry, enriched",
+   "ndbNumber": "20120",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 371,
+    "protein": 13.0,
+    "carbs": 74.7,
+    "fat": 1.51,
+    "fiber": 3.2
+   }
+  },
+  {
+   "fdcId": 169756,
+   "description": "Rice, white, long-grain, regular, raw, unenriched",
+   "ndbNumber": "20444",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 365,
+    "protein": 7.13,
+    "carbs": 80.0,
+    "fat": 0.66,
+    "fiber": 1.3
+   }
+  },
+  {
+   "fdcId": 169988,
+   "description": "Celery, raw",
+   "ndbNumber": "11143",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 14.0,
+    "protein": 0.69,
+    "carbs": 2.97,
+    "fat": 0.17,
+    "fiber": 1.6
+   }
+  },
+  {
+   "fdcId": 170000,
+   "description": "Onions, raw",
+   "ndbNumber": "11282",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 40.0,
+    "protein": 1.1,
+    "carbs": 9.34,
+    "fat": 0.1,
+    "fiber": 1.7
+   }
+  },
+  {
+   "fdcId": 170108,
+   "description": "Peppers, sweet, red, raw",
+   "ndbNumber": "11821",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 26.0,
+    "protein": 0.99,
+    "carbs": 6.03,
+    "fat": 0.3,
+    "fiber": 2.1
+   }
+  },
+  {
+   "fdcId": 170150,
+   "description": "Seeds, sesame seeds, whole, dried",
+   "ndbNumber": "12023",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 573,
+    "protein": 17.7,
+    "carbs": 23.4,
+    "fat": 49.7,
+    "fiber": 11.8
+   }
+  },
+  {
+   "fdcId": 170187,
+   "description": "Nuts, walnuts, english",
+   "ndbNumber": "12155",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 654,
+    "protein": 15.2,
+    "carbs": 13.7,
+    "fat": 65.2,
+    "fiber": 6.7
+   }
+  },
+  {
+   "fdcId": 170379,
+   "description": "Broccoli, raw",
+   "ndbNumber": "11090",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 34.0,
+    "protein": 2.82,
+    "carbs": 6.64,
+    "fat": 0.37,
+    "fiber": 2.6
+   }
+  },
+  {
+   "fdcId": 170393,
+   "description": "Carrots, raw",
+   "ndbNumber": "11124",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 41.0,
+    "protein": 0.93,
+    "carbs": 9.58,
+    "fat": 0.24,
+    "fiber": 2.8
+   }
+  },
+  {
+   "fdcId": 170416,
+   "description": "Parsley, fresh",
+   "ndbNumber": "11297",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 36.0,
+    "protein": 2.97,
+    "carbs": 6.33,
+    "fat": 0.79,
+    "fiber": 3.3
+   }
+  },
+  {
+   "fdcId": 170419,
+   "description": "Peas, green, raw",
+   "ndbNumber": "11304",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 81.0,
+    "protein": 5.42,
+    "carbs": 14.4,
+    "fat": 0.4,
+    "fiber": 5.7
+   }
+  },
+  {
+   "fdcId": 170427,
+   "description": "Peppers, sweet, green, raw",
+   "ndbNumber": "11333",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 20.0,
+    "protein": 0.86,
+    "carbs": 4.64,
+    "fat": 0.17,
+    "fiber": 1.7
+   }
+  },
+  {
+   "fdcId": 170457,
+   "description": "Tomatoes, red, ripe, raw, year round average",
+   "ndbNumber": "11529",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 18.0,
+    "protein": 0.88,
+    "carbs": 3.89,
+    "fat": 0.2,
+    "fiber": 1.2
+   }
+  },
+  {
+   "fdcId": 170459,
+   "description": "Tomato products, canned, paste, without salt added (Includes foods for USDA's Food Distribution Program)",
+   "ndbNumber": "11546",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 82.0,
+    "protein": 4.32,
+    "carbs": 18.9,
+    "fat": 0.47,
+    "fiber": 4.1
+   }
+  },
+  {
+   "fdcId": 170567,
+   "description": "Nuts, almonds",
+   "ndbNumber": "12061",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 579,
+    "protein": 21.2,
+    "carbs": 21.6,
+    "fat": 49.9,
+    "fiber": 12.5
+   }
+  },
+  {
+   "fdcId": 170581,
+   "description": "Nuts, hazelnuts or filberts",
+   "ndbNumber": "12120",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 628,
+    "protein": 15.0,
+    "carbs": 16.7,
+    "fat": 60.8,
+    "fiber": 9.7
+   }
+  },
+  {
+   "fdcId": 170688,
+   "description": "Bulgur, dry",
+   "ndbNumber": 20012,
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 342,
+    "protein": 12.3,
+    "carbs": 75.9,
+    "fat": 1.33,
+    "fiber": 12.5
+   }
+  },
+  {
+   "fdcId": 170847,
+   "description": "Cheese, mozzarella, part skim milk",
+   "ndbNumber": "1028",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 254,
+    "protein": 24.3,
+    "carbs": 2.77,
+    "fat": 15.9,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 170894,
+   "description": "Yogurt, Greek, plain, nonfat (Includes foods for USDA's Food Distribution Program)",
+   "ndbNumber": "1256",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 59.0,
+    "protein": 10.2,
+    "carbs": 3.6,
+    "fat": 0.39,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 170923,
+   "description": "Spices, cumin seed",
+   "ndbNumber": "2014",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 375,
+    "protein": 17.8,
+    "carbs": 44.2,
+    "fat": 22.3,
+    "fiber": 10.5
+   }
+  },
+  {
+   "fdcId": 170931,
+   "description": "Spices, pepper, black",
+   "ndbNumber": "2030",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 251,
+    "protein": 10.4,
+    "carbs": 64.0,
+    "fat": 3.26,
+    "fiber": 25.3
+   }
+  },
+  {
+   "fdcId": 170932,
+   "description": "Spices, pepper, red or cayenne",
+   "ndbNumber": "2031",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 318,
+    "protein": 12.0,
+    "carbs": 56.6,
+    "fat": 17.3,
+    "fiber": 27.2
+   }
+  },
+  {
+   "fdcId": 171077,
+   "description": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw",
+   "ndbNumber": "5062",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 120,
+    "protein": 22.5,
+    "carbs": 0.0,
+    "fat": 2.62,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 171267,
+   "description": "Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D",
+   "ndbNumber": "1079",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 50.0,
+    "protein": 3.3,
+    "carbs": 4.8,
+    "fat": 1.98,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 171284,
+   "description": "Yogurt, plain, whole milk",
+   "ndbNumber": "1116",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 61.0,
+    "protein": 3.47,
+    "carbs": 4.66,
+    "fat": 3.25,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 171287,
+   "description": "Egg, whole, raw, fresh",
+   "ndbNumber": "1123",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 143,
+    "protein": 12.6,
+    "carbs": 0.72,
+    "fat": 9.51,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 171320,
+   "description": "Spices, cinnamon, ground",
+   "ndbNumber": "2010",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 247,
+    "protein": 3.99,
+    "carbs": 80.6,
+    "fat": 1.24,
+    "fiber": 53.1
+   }
+  },
+  {
+   "fdcId": 171329,
+   "description": "Spices, paprika",
+   "ndbNumber": "2028",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 282,
+    "protein": 14.1,
+    "carbs": 54.0,
+    "fat": 12.9,
+    "fiber": 34.9
+   }
+  },
+  {
+   "fdcId": 171413,
+   "description": "Oil, olive, salad or cooking",
+   "ndbNumber": "4053",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 884,
+    "protein": 0.0,
+    "carbs": 0.0,
+    "fat": 100,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 171688,
+   "description": "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)",
+   "ndbNumber": "9003",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 52.0,
+    "protein": 0.26,
+    "carbs": 13.8,
+    "fat": 0.17,
+    "fiber": 2.4
+   }
+  },
+  {
+   "fdcId": 171986,
+   "description": "Fish, tuna, light, canned in water, without salt, drained solids",
+   "ndbNumber": 15184,
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 116,
+    "protein": 25.5,
+    "carbs": 0.0,
+    "fat": 0.82,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 172183,
+   "description": "Egg, white, raw, fresh",
+   "ndbNumber": "1124",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 52.0,
+    "protein": 10.9,
+    "carbs": 0.73,
+    "fat": 0.17,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 172233,
+   "description": "Dill weed, fresh",
+   "ndbNumber": "2045",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 43.0,
+    "protein": 3.46,
+    "carbs": 7.02,
+    "fat": 1.12,
+    "fiber": 2.1
+   }
+  },
+  {
+   "fdcId": 172234,
+   "description": "Mustard, prepared, yellow",
+   "ndbNumber": "2046",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 60.0,
+    "protein": 3.74,
+    "carbs": 5.83,
+    "fat": 3.34,
+    "fiber": 4.0
+   }
+  },
+  {
+   "fdcId": 172420,
+   "description": "Lentils, raw",
+   "ndbNumber": "16069",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 352,
+    "protein": 24.6,
+    "carbs": 63.4,
+    "fat": 1.06,
+    "fiber": 10.7
+   }
+  },
+  {
+   "fdcId": 172470,
+   "description": "Peanut butter, smooth style, without salt",
+   "ndbNumber": "16398",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 598,
+    "protein": 22.2,
+    "carbs": 22.3,
+    "fat": 51.4,
+    "fiber": 5.0
+   }
+  },
+  {
+   "fdcId": 172688,
+   "description": "Bread, whole-wheat, commercially prepared",
+   "ndbNumber": "18075",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 252,
+    "protein": 12.4,
+    "carbs": 42.7,
+    "fat": 3.5,
+    "fiber": 6.0
+   }
+  },
+  {
+   "fdcId": 173410,
+   "description": "Butter, salted",
+   "ndbNumber": "1001",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 717,
+    "protein": 0.85,
+    "carbs": 0.06,
+    "fat": 81.1,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 173417,
+   "description": "Cheese, cottage, lowfat, 1% milkfat",
+   "ndbNumber": "1016",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 72.0,
+    "protein": 12.4,
+    "carbs": 2.72,
+    "fat": 1.02,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 173420,
+   "description": "Cheese, feta",
+   "ndbNumber": "1019",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 265,
+    "protein": 14.2,
+    "carbs": 3.88,
+    "fat": 21.5,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 173468,
+   "description": "Salt, table",
+   "ndbNumber": "2047",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 0.0,
+    "protein": 0.0,
+    "carbs": 0.0,
+    "fat": 0.0,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 173474,
+   "description": "Peppermint, fresh",
+   "ndbNumber": "2064",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 70.0,
+    "protein": 3.75,
+    "carbs": 14.9,
+    "fat": 0.94,
+    "fiber": 8.0
+   }
+  },
+  {
+   "fdcId": 173647,
+   "description": "Beverages, water, tap, drinking",
+   "ndbNumber": 14411,
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 0.0,
+    "protein": 0.0,
+    "carbs": 0.0,
+    "fat": 0.0,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 173756,
+   "description": "Chickpeas (garbanzo beans, bengal gram), mature seeds, raw",
+   "ndbNumber": "16056",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 378,
+    "protein": 20.5,
+    "carbs": 63.0,
+    "fat": 6.04,
+    "fiber": 12.2
+   }
+  },
+  {
+   "fdcId": 173904,
+   "description": "Cereals, oats, regular and quick, not fortified, dry",
+   "ndbNumber": "8120",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 379,
+    "protein": 13.2,
+    "carbs": 67.7,
+    "fat": 6.52,
+    "fiber": 10.1
+   }
+  },
+  {
+   "fdcId": 173941,
+   "description": "Apricots, dried, sulfured, uncooked",
+   "ndbNumber": "9032",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 241,
+    "protein": 3.39,
+    "carbs": 62.6,
+    "fat": 0.51,
+    "fiber": 7.3
+   }
+  },
+  {
+   "fdcId": 173944,
+   "description": "Bananas, raw",
+   "ndbNumber": "9040",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 89.0,
+    "protein": 1.09,
+    "carbs": 22.8,
+    "fat": 0.33,
+    "fiber": 2.6
+   }
+  },
+  {
+   "fdcId": 174030,
+   "description": "Beef, ground, 90% lean meat / 10% fat, raw",
+   "ndbNumber": 23562,
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 176,
+    "protein": 20.0,
+    "carbs": 0.0,
+    "fat": 10.0,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 174182,
+   "description": "Fish, anchovy, european, raw",
+   "ndbNumber": 15001,
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 131,
+    "protein": 20.4,
+    "carbs": 0.0,
+    "fat": 4.84,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 175037,
+   "description": "Tortillas, ready-to-bake or -fry, flour, refrigerated",
+   "ndbNumber": "18364",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 306,
+    "protein": 8.2,
+    "carbs": 49.4,
+    "fat": 7.99,
+    "fiber": 3.5
+   }
+  },
+  {
+   "fdcId": 175167,
+   "description": "Fish, salmon, Atlantic, farmed, raw",
+   "ndbNumber": "15236",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 208,
+    "protein": 20.4,
+    "carbs": 0.0,
+    "fat": 13.4,
+    "fiber": 0.0
+   }
+  },
+  {
+   "fdcId": 175179,
+   "description": "Crustaceans, shrimp, raw",
+   "ndbNumber": "15270",
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 85.0,
+    "protein": 20.1,
+    "carbs": 0.0,
+    "fat": 0.51,
+    "fiber": null
+   }
+  },
+  {
+   "fdcId": 175202,
+   "description": "Beans, white, mature seeds, raw",
+   "ndbNumber": 16049,
+   "publicationDate": "2019-04-01",
+   "per100g": {
+    "kcal": 333,
+    "protein": 23.4,
+    "carbs": 60.3,
+    "fat": 0.85,
+    "fiber": 15.2
+   }
+  }
+ ]
+}
