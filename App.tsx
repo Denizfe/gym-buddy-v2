@@ -12,6 +12,8 @@ import WaterTracker from './components/WaterTracker';
 import Spinner from './components/shared/Spinner';
 import PasswordRecovery from './components/PasswordRecovery';
 import TodayPanel, { type TodayDataStatus, type TodayShortcut } from './components/TodayPanel';
+import Recipes from './components/Recipes';
+import RecipeDiscovery from './components/RecipeDiscovery';
 import {
     DumbbellIcon,
     CalculatorIcon,
@@ -22,6 +24,7 @@ import {
     LoginIcon,
     BodyFatIcon,
     WaterDropIcon,
+    RecipeIcon,
     MoreIcon,
     OfflineIcon,
 } from './constants';
@@ -49,6 +52,8 @@ const statusFromSource = (source: LoadSource): TodayDataStatus =>
 interface NavItem {
     id: NavigationTab;
     label: string;
+    /** Shorter label for the phone bottom bar (360 dp). */
+    shortLabel?: string;
     icon: React.ReactNode;
 }
 
@@ -67,6 +72,7 @@ const App: React.FC = () => {
     const [focusAddExercise, setFocusAddExercise] = useState(false);
     /** Notebook tab to open after saving a plan (e.g. "Göğüs + Omuz + Triceps"). */
     const [notebookCategory, setNotebookCategory] = useState<string | null>(null);
+    const [recipeId, setRecipeId] = useState<string | null>(null);
 
     const [userProfile, setUserProfile] = useState<UserProfile>(() => emptyUserData().profile);
     const [logs, setLogs] = useState<Record<string, LoggedExercise[]>>({});
@@ -83,8 +89,18 @@ const App: React.FC = () => {
         setMoreOpen(false);
         setFocusAddExercise(false);
         setNotebookCategory(null);
+        setRecipeId(null);
         window.scrollTo({ top: 0 });
     }, []);
+
+    const openRecipe = useCallback(
+        (id: string | null) => {
+            setActiveTab(NavigationTab.RECIPES);
+            setRecipeId(id);
+            window.scrollTo({ top: 0 });
+        },
+        [setActiveTab],
+    );
 
     // ---------- auth + initial data ----------
     useEffect(() => {
@@ -268,6 +284,10 @@ const App: React.FC = () => {
     backRef.current = () => {
         if (moreOpen) {
             setMoreOpen(false);
+            return;
+        }
+        if (activeTab === NavigationTab.RECIPES && recipeId) {
+            setRecipeId(null);
             return;
         }
         const prev = tabHistory.current.pop();
@@ -467,6 +487,8 @@ const App: React.FC = () => {
                         onLoginRedirect={goLogin}
                     />
                 );
+            case NavigationTab.RECIPES:
+                return <Recipes selectedId={recipeId} onSelect={(id) => (id ? openRecipe(id) : setRecipeId(null))} />;
             case NavigationTab.MEAL_ANALYZER:
                 return <MealAnalyzer isLoggedIn={isLoggedIn} onLoginRedirect={goLogin} />;
             case NavigationTab.PROFILE:
@@ -498,6 +520,7 @@ const App: React.FC = () => {
                             onShortcut={handleTodayShortcut}
                             onLogin={goLogin}
                         />
+                        <RecipeDiscovery onOpenRecipe={openRecipe} onOpenAll={() => openRecipe(null)} />
                         <WorkoutPlanner isLoggedIn={isLoggedIn} onSavePlan={handleSavePlanFromPlanner} onLoginRedirect={goLogin} />
                     </>
                 );
@@ -510,9 +533,10 @@ const App: React.FC = () => {
 
     const navItems = useMemo<NavItem[]>(
         () => [
-            { id: NavigationTab.WORKOUTS, label: 'Egzersizler', icon: <DumbbellIcon /> },
-            { id: NavigationTab.WORKOUT_LOG, label: 'Not Defteri', icon: <NotebookIcon /> },
-            { id: NavigationTab.WATER_TRACKER, label: 'Su Takibi', icon: <WaterDropIcon /> },
+            { id: NavigationTab.WORKOUTS, label: 'Egzersizler', shortLabel: 'Egzersiz', icon: <DumbbellIcon /> },
+            { id: NavigationTab.RECIPES, label: 'Tarifler', icon: <RecipeIcon /> },
+            { id: NavigationTab.WORKOUT_LOG, label: 'Not Defteri', shortLabel: 'Notlar', icon: <NotebookIcon /> },
+            { id: NavigationTab.WATER_TRACKER, label: 'Su Takibi', shortLabel: 'Su', icon: <WaterDropIcon /> },
             { id: NavigationTab.CALORIE_CALCULATOR, label: 'Kalori', icon: <CalculatorIcon /> },
             { id: NavigationTab.BODY_FAT_CALCULATOR, label: 'Vücut Yağı', icon: <BodyFatIcon /> },
             { id: NavigationTab.MEAL_ANALYZER, label: 'Yemek Analizi', icon: <CameraIcon /> },
@@ -523,8 +547,8 @@ const App: React.FC = () => {
         [isLoggedIn],
     );
 
-    // Phone layout: 4 primary tabs + "Daha" sheet with the rest (nothing hidden).
-    const primaryIds = [NavigationTab.WORKOUTS, NavigationTab.WORKOUT_LOG, NavigationTab.WATER_TRACKER, NavigationTab.AI_COACH];
+    // Phone layout: 5 primary tabs (Tarifler is one of them) + "Daha" sheet with the rest.
+    const primaryIds = [NavigationTab.WORKOUTS, NavigationTab.RECIPES, NavigationTab.WORKOUT_LOG, NavigationTab.WATER_TRACKER, NavigationTab.AI_COACH];
     const primaryItems = navItems.filter((i) => primaryIds.includes(i.id));
     const moreItems = navItems.filter((i) => !primaryIds.includes(i.id));
     const moreActive = moreItems.some((i) => i.id === activeTab);
@@ -553,7 +577,7 @@ const App: React.FC = () => {
             </header>
 
             {/* Desktop / tablet navigation (original top bar) */}
-            <nav className="hidden sm:flex w-full max-w-3xl bg-slate-900/60 backdrop-blur-sm p-2 rounded-xl mb-8 justify-center items-center gap-2 shadow-lg">
+            <nav className="hidden sm:flex w-full max-w-4xl bg-slate-900/60 backdrop-blur-sm p-2 rounded-xl mb-8 justify-center items-center gap-2 shadow-lg">
                 {navItems.map((item) => (
                     <button
                         key={item.id}
@@ -595,7 +619,7 @@ const App: React.FC = () => {
 
             {/* Phone bottom navigation */}
             <nav className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur border-t border-slate-800 bottom-nav">
-                <div className="grid grid-cols-5">
+                <div className="grid grid-cols-6">
                     {primaryItems.map((item) => (
                         <button
                             key={item.id}
@@ -604,13 +628,15 @@ const App: React.FC = () => {
                                 setActiveTab(item.id);
                             }}
                             disabled={authLoading}
-                            className={`flex flex-col items-center justify-center gap-0.5 py-2 min-h-[56px] text-[11px] font-medium ${
+                            className={`relative flex flex-col items-center justify-center gap-0.5 py-2 min-h-[56px] min-w-0 text-[11px] leading-tight font-medium ${
                                 activeTab === item.id ? 'text-blue-400' : 'text-slate-400'
                             }`}
                             aria-current={activeTab === item.id ? 'page' : undefined}
+                            aria-label={item.label}
                         >
+                            {activeTab === item.id && <span className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-blue-400" aria-hidden="true" />}
                             {item.icon}
-                            <span className="truncate max-w-full px-1">{item.label}</span>
+                            <span className="whitespace-nowrap">{item.shortLabel ?? item.label}</span>
                         </button>
                     ))}
                     <button

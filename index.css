@@ -88,3 +88,13 @@ body.keyboard-open {
 body.keyboard-open .bottom-nav {
     display: none;
 }
+
+/* Horizontal card/chip rows: hide the scrollbar on touch screens (swipe is obvious there). */
+@media (pointer: coarse) {
+    .scroll-row {
+        scrollbar-width: none;
+    }
+    .scroll-row::-webkit-scrollbar {
+        display: none;
+    }
+}
