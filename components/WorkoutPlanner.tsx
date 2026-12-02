@@ -5,7 +5,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { generateWorkoutPlan, generateExerciseImage, getErrorMessage } from '../services/geminiService';
 import type { Exercise } from '../types';
 import { MUSCLE_GROUPS, CheckCircleIcon, PlayIcon, DumbbellIcon } from '../constants';
-import { ALL_BODY, GROUP_SEPARATOR, planCategoryName, toggleMuscleGroup, uncoveredGroups, volumeWarning } from '../lib/muscleGroups';
+import { ALL_BODY, GROUP_SEPARATOR, dropUnselectedGroups, planCategoryName, toggleMuscleGroup, uncoveredGroups, volumeWarning } from '../lib/muscleGroups';
 import Spinner from './shared/Spinner';
 import Card from './shared/Card';
 import AiNotice, { aiAvailable } from './shared/AiNotice';
@@ -69,6 +69,7 @@ export const WorkoutPlanner: React.FC<WorkoutPlannerProps> = ({ isLoggedIn, onSa
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
     const [isSaved, setIsSaved] = useState<boolean>(false);
+    const [droppedCount, setDroppedCount] = useState<number>(0);
     const [images, setImages] = useState<Record<number, string | 'loading' | 'failed'>>({});
     const planId = useRef(0);
     const canUseAi = aiAvailable(isLoggedIn);
@@ -111,13 +112,18 @@ export const WorkoutPlanner: React.FC<WorkoutPlannerProps> = ({ isLoggedIn, onSa
         setExercises(null);
         setImages({});
         setIsSaved(false); // Reset save state for new plan
+        setDroppedCount(0);
         try {
             const equipmentKey = equipmentMapping[selectedEquipment];
             // Pass new parameters to the service
             const groups = [...selectedMuscles];
             const plan = await generateWorkoutPlan(groups, equipmentKey, selectedFrequency, selectedDuration);
+            // An exercise tagged with a group the user did not pick is a model slip: leave it out.
+            const { kept, dropped } = dropUnselectedGroups(groups, plan);
+            if (kept.length === 0) throw new Error('Plan seçilen kas gruplarına uymadı. Lütfen tekrar deneyin.');
             setPlanGroups(groups);
-            setExercises(plan);
+            setDroppedCount(dropped.length);
+            setExercises(kept);
         } catch (err: any) {
             setError(getErrorMessage(err));
         } finally {
@@ -275,6 +281,11 @@ export const WorkoutPlanner: React.FC<WorkoutPlannerProps> = ({ isLoggedIn, onSa
                     {missing.length > 0 && (
                         <p className="mx-2 mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200" role="note">
                             Plan şu bölgeler için egzersiz içermiyor: {missing.join(', ')}. Planı yeniden oluşturabilir veya eksik hareketi Not Defteri'nde ekleyebilirsiniz.
+                        </p>
+                    )}
+                    {droppedCount > 0 && (
+                        <p className="mx-2 mb-4 rounded-lg border border-slate-600/40 bg-slate-800/60 p-3 text-sm text-slate-300" role="note" data-testid="dropped-note">
+                            Seçmediğiniz bir kas grubuna ait {droppedCount} egzersiz plandan çıkarıldı.
                         </p>
                     )}
                     <p className="mx-2 mb-4 text-xs text-slate-500">Öneriler genel bilgilendirme amaçlıdır, tıbbi tavsiye değildir. Ağrı veya sağlık sorununuz varsa bir uzmana danışın.</p>

@@ -1,5 +1,6 @@
 export enum NavigationTab {
   WORKOUTS = 'Egzersizler',
+  RECIPES = 'Tarifler',
   WORKOUT_LOG = 'Not Defteri',
   WATER_TRACKER = 'Su Takibi',
   CALORIE_CALCULATOR = 'Kalori Hesaplayıcı',

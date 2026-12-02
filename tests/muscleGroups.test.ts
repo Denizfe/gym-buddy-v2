@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     ALL_BODY,
     MUSCLE_GROUPS,
+    dropUnselectedGroups,
     maxGroupsForDuration,
     muscleGroupsOfCategory,
     normalizeMuscleGroups,
@@ -107,5 +108,37 @@ describe('addPlanToNotebook', () => {
         const cloudRow = { profile: {}, logs: { v1: logs, v2: [] }, waterData: {} };
         const back = normalizeUserData(JSON.parse(JSON.stringify(cloudRow)));
         expect(back.logs).toEqual(logs);
+    });
+});
+
+describe('multi-group regression (beta.4)', () => {
+    const ex = (name: string, muscleGroup?: string) => ({ name, muscleGroup });
+
+    it('chest + back + legs: each group named once, in display order', () => {
+        expect(planCategoryName(['Bacak', 'Göğüs', 'Sırt'])).toBe('Göğüs + Sırt + Bacak');
+    });
+
+    it('a repeated group in a request counts once', () => {
+        expect(normalizeMuscleGroups(['Göğüs', 'Omuz', 'Göğüs', 'Omuz'])).toEqual(['Göğüs', 'Omuz']);
+    });
+
+    it('drops exercises tagged with a group the user did not select', () => {
+        const { kept, dropped } = dropUnselectedGroups(
+            ['Göğüs', 'Omuz'],
+            [ex('Bench Press', 'Göğüs'), ex('Squat', 'Bacak'), ex('Lateral Raise', 'Omuz')],
+        );
+        expect(kept.map((e) => e.name)).toEqual(['Bench Press', 'Lateral Raise']);
+        expect(dropped.map((e) => e.name)).toEqual(['Squat']);
+    });
+
+    it('keeps untagged or unknown-tag exercises, and never filters single-group plans', () => {
+        expect(dropUnselectedGroups(['Göğüs', 'Omuz'], [ex('A'), ex('B', 'Ön kol')]).dropped).toEqual([]);
+        expect(dropUnselectedGroups(['Göğüs'], [ex('Squat', 'Bacak')]).kept).toHaveLength(1);
+        expect(dropUnselectedGroups([ALL_BODY], [ex('Squat', 'Bacak')]).kept).toHaveLength(1);
+    });
+
+    it('five groups: missing ones are reported', () => {
+        const five = ['Göğüs', 'Sırt', 'Bacak', 'Omuz', 'Karın'];
+        expect(uncoveredGroups(five, [ex('a', 'Göğüs'), ex('b', 'Sırt'), ex('c', 'Bacak')])).toEqual(['Omuz', 'Karın']);
     });
 });

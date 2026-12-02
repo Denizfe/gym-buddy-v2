@@ -57,6 +57,24 @@ describe('WorkoutPlanner multi-muscle selection', () => {
         expect(onSavePlan).toHaveBeenCalledWith(expect.any(Array), 'Göğüs + Omuz + Triceps');
     });
 
+    it('leaves out exercises the AI assigned to a group that was not selected', async () => {
+        ai.generateWorkoutPlan.mockResolvedValueOnce([
+            { name: 'Bench Press', description: 'd', keyPoints: [], muscleGroup: 'Göğüs' },
+            { name: 'Squat', description: 'd', keyPoints: [], muscleGroup: 'Bacak' },
+            { name: 'Overhead Press', description: 'd', keyPoints: [], muscleGroup: 'Omuz' },
+        ]);
+        const onSavePlan = vi.fn();
+        render(<WorkoutPlanner isLoggedIn onSavePlan={onSavePlan} onLoginRedirect={vi.fn()} />);
+        fireEvent.click(chip('Göğüs'));
+        fireEvent.click(chip('Omuz'));
+        fireEvent.click(screen.getByRole('button', { name: 'Antrenman Planı Oluştur' }));
+        await screen.findByText('Bench Press');
+        expect(screen.queryByText('Squat')).toBeNull();
+        expect(screen.getByTestId('dropped-note').textContent).toContain('1 egzersiz');
+        fireEvent.click(screen.getByRole('button', { name: 'Bu Planı Kaydet' }));
+        expect(onSavePlan.mock.calls[0][0].map((e: { name: string }) => e.name)).toEqual(['Bench Press', 'Overhead Press']);
+    });
+
     it('deselecting every group disables generation; "Tüm Vücut" is exclusive', () => {
         render(<WorkoutPlanner isLoggedIn onSavePlan={vi.fn()} onLoginRedirect={vi.fn()} />);
         fireEvent.click(chip('Tüm Vücut'));
