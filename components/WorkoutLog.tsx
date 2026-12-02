@@ -11,6 +11,8 @@ interface WorkoutLogProps {
     setUserProfile: React.Dispatch<React.SetStateAction<UserProfile>>;
     /** Opened from the Today panel's "Antrenman kaydet": focus the add-exercise field. */
     focusAddExercise?: boolean;
+    /** Tab to open first (the plan that was just saved). */
+    initialCategory?: string;
     /** Finished workouts; shown in "Son antrenmanlar". */
     sessions?: WorkoutSession[];
     /** Logged in and data loaded: "Antrenmanı Bitir" can save. */
@@ -40,6 +42,7 @@ const WorkoutLog: React.FC<WorkoutLogProps> = ({
     userProfile,
     setUserProfile,
     focusAddExercise = false,
+    initialCategory,
     sessions = [],
     canFinish = false,
     onFinishWorkout = unavailable,
@@ -51,7 +54,7 @@ const WorkoutLog: React.FC<WorkoutLogProps> = ({
         addExerciseInput.current?.scrollIntoView({ block: 'center' });
         addExerciseInput.current?.focus();
     }, [focusAddExercise]);
-    const [selectedCategory, setSelectedCategory] = useState<string>(MUSCLE_GROUPS[1]);
+    const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || MUSCLE_GROUPS[1]);
     const [newExerciseName, setNewExerciseName] = useState<string>('');
     const [bodyWeight, setBodyWeight] = useState<string>(userProfile.weight || '');
     const [isSavingWeight, setIsSavingWeight] = useState<boolean>(false);
