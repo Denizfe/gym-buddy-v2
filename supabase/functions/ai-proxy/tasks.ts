@@ -18,6 +18,7 @@ import {
     type Goal,
     type Sex,
 } from '../../../lib/fitness.ts';
+import { ALL_BODY, MUSCLE_GROUPS, normalizeMuscleGroups } from '../../../lib/muscleGroups.ts';
 
 export class InputError extends Error {}
 
@@ -93,34 +94,57 @@ const EQUIPMENT_PROMPT: Record<(typeof EQUIPMENT)[number], string> = {
     any: 'Çeşitli ekipmanlar (makineler, serbest ağırlıklar, vücut ağırlığı) kullanılabilir.',
 };
 
+/**
+ * Target groups of a plan. New apps send `muscleGroups` (known groups only);
+ * beta.1–beta.3 send a single free-text `muscleGroup`, which is still accepted.
+ */
+const planGroups = (input: Record<string, unknown>): string[] => {
+    if (input.muscleGroups === undefined) return [reqStr(input, 'muscleGroup', 40)];
+    const raw = input.muscleGroups;
+    if (!Array.isArray(raw) || raw.length === 0 || raw.length > MUSCLE_GROUPS.length) throw new InputError("'muscleGroups' geçersiz.");
+    if (!raw.every((g) => typeof g === 'string' && MUSCLE_GROUPS.includes(g))) throw new InputError("'muscleGroups' bilinmeyen kas grubu içeriyor.");
+    return normalizeMuscleGroups(raw);
+};
+
 const workoutPlan: TaskDef = {
     build(input) {
-        const muscleGroup = reqStr(input, 'muscleGroup', 40);
+        const groups = planGroups(input);
         const equipment = oneOf(input, 'equipment', EQUIPMENT);
         const frequency = reqStr(input, 'frequency', 20);
         const duration = reqStr(input, 'duration', 20);
+        const multi = groups.length > 1;
+        const target = multi ? groups.map((g) => `"${g}"`).join(', ') : `"${groups[0]}"`;
+        const multiRules = multi
+            ? `
+3. Bu TEK bir antrenman günüdür ve şu kas gruplarının HEPSİNİ birlikte çalıştırır: ${target}. Her gruba en az bir egzersiz ver; listede olmayan bir kas grubu için egzersiz ekleme.
+4. Toplam egzersiz sayısını süreye göre belirle ve gruplara dengeli dağıt (büyük kas gruplarına biraz daha fazla). Aynı egzersizi tekrar etme.
+5. Her egzersize 'muscleGroup' alanı ekle; değeri tam olarak şunlardan biri olsun: ${target}.`
+            : groups[0] === ALL_BODY
+              ? ''
+              : `
+3. Sadece ${target} için egzersiz ver ve aynı egzersizi tekrar etme.`;
         const prompt = `
 Bana aşağıdaki kriterlere uygun, yaratıcı ve etkili bir antrenman programı oluştur:
 
 Kriterler:
-- Hedef Kas Grubu: "${muscleGroup}"
+- Hedef Kas ${multi ? 'Grupları (aynı gün)' : 'Grubu'}: ${target}
 - Ekipman Tercihi: ${EQUIPMENT_PROMPT[equipment]}
 - Antrenman Sıklığı: Haftada ${frequency}
 - Antrenman Süresi: Ortalama ${duration}
 
 Talimatlar:
 1. Belirtilen antrenman süresine (${duration}) uygun sayıda egzersiz belirle. (Örn: 15 dk için 2-3 hareket, 1 saat için 6-8 hareket olabilir. Sayıyı sabit 4 yapma, süreye göre optimize et).
-2. Set ve tekrar sayılarını da süreye uygun olarak düşünerek planla (ama JSON çıktısında sadece egzersiz detaylarını ver).
+2. Set ve tekrar sayılarını da süreye uygun olarak düşünerek planla (ama JSON çıktısında sadece egzersiz detaylarını ver).${multiRules}
 
 Her egzersiz için şu alanları içeren bir JSON dizisi döndür:
 - 'name': Egzersizin İngilizce adı ve parantez içinde Türkçe çevirisi.
 - 'description': Nasıl yapılacağına dair Türkçe açıklama.
 - 'keyPoints': 3-4 maddelik Türkçe püf noktaları listesi (string array).
-- 'imagePromptEn': Bu egzersizi yapan birini gösteren, fotoğraf kalitesinde görsel oluşturmak için detaylı İngilizce komut.
+- 'imagePromptEn': Bu egzersizi yapan birini gösteren, fotoğraf kalitesinde görsel oluşturmak için detaylı İngilizce komut.${multi ? "\n- 'muscleGroup': Egzersizin çalıştırdığı kas grubu (yukarıdaki listeden biri)." : ''}
 
 Yanıt SADECE JSON formatında olsun. Şema:
 [
-    { "name": "...", "description": "...", "keyPoints": ["..."], "imagePromptEn": "..." }
+    { "name": "...", "description": "...", "keyPoints": ["..."], "imagePromptEn": "..."${multi ? ', "muscleGroup": "..."' : ''} }
 ]`;
         return { model: 'text', contents: userText(prompt), generationConfig: JSON_CONFIG };
     },

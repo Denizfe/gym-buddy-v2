@@ -238,3 +238,58 @@ describe('model fallback', () => {
         expect(log).toContainEqual(expect.objectContaining({ status: 'ok', model: 'gemini-3.5-flash-lite' }));
     });
 });
+
+describe('workoutPlan muscle groups', () => {
+    const plan = (input: Record<string, unknown>) => ({ task: 'workoutPlan', input: { equipment: 'any', frequency: '3 gün', duration: '1 saat', ...input } });
+    const sentPrompt = () => {
+        const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+        return body.contents[0].parts[0].text as string;
+    };
+    const reply = (items: unknown[]) => geminiReply(JSON.stringify(items));
+
+    it('asks for one day covering every selected group and returns the group of each exercise', async () => {
+        fetchMock.mockResolvedValueOnce(
+            reply([
+                { name: 'Bench Press', description: 'd', keyPoints: ['a'], imagePromptEn: 'p', muscleGroup: 'Göğüs' },
+                { name: 'bench press', description: 'dup', keyPoints: [], imagePromptEn: '', muscleGroup: 'Göğüs' },
+                { name: 'Overhead Press', description: 'd', keyPoints: [], imagePromptEn: '', muscleGroup: 'Omuz' },
+                { name: 'Dips', description: 'd', keyPoints: [], imagePromptEn: '', muscleGroup: 'Triceps' },
+            ]),
+        );
+        const res = await handle(req(plan({ muscleGroups: ['Triceps', 'Göğüs', 'Omuz', 'Göğüs'] })), env, deps);
+        expect(res.status).toBe(200);
+        const prompt = sentPrompt();
+        expect(prompt).toContain('"Göğüs", "Omuz", "Triceps"');
+        expect(prompt).toContain('HEPSİNİ');
+        expect(prompt).toContain("'muscleGroup'");
+        const { result } = await res.json();
+        expect(result.exercises.map((e: { name: string; muscleGroup?: string }) => [e.name, e.muscleGroup])).toEqual([
+            ['Bench Press', 'Göğüs'],
+            ['Overhead Press', 'Omuz'],
+            ['Dips', 'Triceps'],
+        ]);
+    });
+
+    it('a single group keeps the original prompt shape (no muscleGroup field asked)', async () => {
+        fetchMock.mockResolvedValueOnce(reply([{ name: 'Squat', description: 'd', keyPoints: [], imagePromptEn: '' }]));
+        const res = await handle(req(plan({ muscleGroups: ['Bacak'] })), env, deps);
+        expect(res.status).toBe(200);
+        expect(sentPrompt()).toContain('Hedef Kas Grubu: "Bacak"');
+        expect(sentPrompt()).not.toContain("'muscleGroup'");
+    });
+
+    it('still accepts the single muscleGroup sent by beta.1–beta.3', async () => {
+        fetchMock.mockResolvedValueOnce(reply([{ name: 'Squat', description: 'd', keyPoints: [], imagePromptEn: '' }]));
+        const res = await handle(req(plan({ muscleGroup: 'Bacak' })), env, deps);
+        expect(res.status).toBe(200);
+        expect(sentPrompt()).toContain('Hedef Kas Grubu: "Bacak"');
+    });
+
+    it('rejects empty, unknown or malformed group lists without calling Gemini', async () => {
+        for (const muscleGroups of [[], ['Ön Kol'], 'Göğüs', [1], Array(10).fill('Göğüs')]) {
+            const res = await handle(req(plan({ muscleGroups })), env, { ...deps, limiter: new RateLimiter(100, 1000) });
+            expect(res.status, JSON.stringify(muscleGroups)).toBe(400);
+        }
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
