@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { handle, MAX_BODY_BYTES, type Deps, type Env } from '../supabase/functions/ai-proxy/handler.ts';
+import { attemptTimeoutMs, FALLBACK_AFTER_MS, handle, MAX_BODY_BYTES, type Deps, type Env } from '../supabase/functions/ai-proxy/handler.ts';
 import { AuthError } from '../supabase/functions/ai-proxy/auth.ts';
 import { RateLimiter } from '../supabase/functions/ai-proxy/rateLimit.ts';
 import { MAX_CHAT_MESSAGES } from '../supabase/functions/ai-proxy/tasks.ts';
@@ -206,5 +206,35 @@ describe('model fallback', () => {
         );
         expect(res.status).toBe(502);
         expect(f).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives every model but the last a short timeout', () => {
+        expect(attemptTimeoutMs(0, 2)).toBe(FALLBACK_AFTER_MS);
+        expect(attemptTimeoutMs(1, 2)).toBe(40_000);
+        expect(attemptTimeoutMs(1, 3)).toBe(FALLBACK_AFTER_MS);
+        expect(attemptTimeoutMs(0, 1)).toBe(40_000);
+        // worst case (custom model + 2 defaults) stays under the app's 90 s timeout
+        expect(FALLBACK_AFTER_MS * 2 + 40_000).toBeLessThan(90_000);
+    });
+
+    it('falls back to the next model when the first one times out', async () => {
+        const f = vi.fn(async (url: string) => {
+            if (url.includes('gemini-3.6-flash')) {
+                const e = new Error('timed out');
+                e.name = 'TimeoutError';
+                throw e;
+            }
+            return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Selam!' }] } }] }), { status: 200 });
+        });
+        const log: Record<string, unknown>[] = [];
+        const res = await handle(
+            new Request('https://p.test/x', { method: 'POST', headers: { Authorization: 'Bearer good' }, body: JSON.stringify({ task: 'chat', input: { messages: [{ role: 'user', text: 'naber' }] } }) }),
+            { GEMINI_API_KEY: 'k', SUPABASE_URL: 'https://d', SUPABASE_ANON_KEY: 'a' },
+            { fetch: f as unknown as typeof fetch, verifyToken: async () => 'u', limiter: new RateLimiter(9, 9), now: () => 0, log: (e) => log.push(e) },
+        );
+        expect(res.status).toBe(200);
+        expect(f).toHaveBeenCalledTimes(2);
+        expect(log).toContainEqual(expect.objectContaining({ status: 'model_fallback', model: 'gemini-3.6-flash', reason: 'TIMEOUT' }));
+        expect(log).toContainEqual(expect.objectContaining({ status: 'ok', model: 'gemini-3.5-flash-lite' }));
     });
 });

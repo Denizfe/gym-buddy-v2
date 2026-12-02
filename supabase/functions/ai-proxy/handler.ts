@@ -47,6 +47,13 @@ export const IMAGE_MODELS: ModelChoice[] = [
 ];
 const RETRYABLE = new Set([404, 429, 500, 502, 503, 504]);
 const GEMINI_TIMEOUT_MS = 40_000;
+// A model that still has a fallback after it gets a short budget. On
+// 2026-12-02 gemini-3.6-flash hung for ~40 s (timeout / late 503) while
+// gemini-3.5-flash-lite answered in ~1 s, so chat and the water photo took
+// 40+ s. Normal latency is a few seconds, so 12 s only cuts off a stuck model.
+export const FALLBACK_AFTER_MS = 12_000;
+/** Per-attempt timeout: short while another model is left, full for the last one. */
+export const attemptTimeoutMs = (index: number, count: number) => (index < count - 1 ? FALLBACK_AFTER_MS : GEMINI_TIMEOUT_MS);
 
 const DEFAULT_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost', 'http://localhost:3000'];
 
@@ -81,7 +88,7 @@ async function callGemini(deps: Deps, env: Env, g: GeminiRequest) {
         ...defaults.filter((m) => m.name !== configured),
     ];
     let last: { upstreamStatus: number; reason: string; model: string } | null = null;
-    for (const choice of candidates) {
+    for (const [index, choice] of candidates.entries()) {
         const model = choice.name;
         const generationConfig: Record<string, unknown> = { ...(g.generationConfig ?? {}) };
         if (choice.thinkingLevel) generationConfig.thinkingConfig = { thinkingLevel: choice.thinkingLevel };
@@ -96,7 +103,7 @@ async function callGemini(deps: Deps, env: Env, g: GeminiRequest) {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
                     body: JSON.stringify(body),
-                    signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+                    signal: AbortSignal.timeout(attemptTimeoutMs(index, candidates.length)),
                 },
             );
         } catch (e) {
